@@ -231,7 +231,10 @@ internal fun List<AllowedHost>.joined(more: Collection<AllowedHost>): List<Allow
     (this + more).groupBy { it.host }.values.map { same -> same.first().copy(settings = same.flatMap { it.settings }.distinct()) }
 
 /** A copy a saved card made has the permissions of the tile it was made from until it gets its own. */
-internal fun AccountContent.allowedHosts(tile: String): List<AllowedHost> = (tile_grants[tile] ?: tile_grants[tile.tileOrigin])?.hosts.orEmpty()
+internal fun AccountContent.allowedHosts(tile: String): List<AllowedHost> = decidedHosts(tile).orEmpty()
+
+/** Null when nothing was ever decided for the tile, as for one stored before there were permissions. */
+internal fun AccountContent.decidedHosts(tile: String): List<AllowedHost>? = (tile_grants[tile] ?: tile_grants[tile.tileOrigin])?.hosts
 
 internal fun AccountContent.allowing(tile: String, hosts: List<AllowedHost>): AccountContent {
     val grants = (tile_grants[tile] ?: TileGrants()).copy(hosts = allowedHosts(tile).joined(hosts))

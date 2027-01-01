@@ -124,8 +124,10 @@ internal data class OwnTile(
     val settings: Map<String, FieldValue> = emptyMap(),
     /** Minutes after midnight. */
     val dayStarts: Int = 0,
-    val allowedHosts: List<AllowedHost> = emptyList(),
+    val decidedHosts: List<AllowedHost>? = null,
 ) {
+    val allowedHosts get() = decidedHosts.orEmpty()
+
     val inputs get() = TileInputs(here, program.choices, devices, senders)
 
     fun sizesFor(declared: TileDeclaration) = if (declared.readsAcrossDevices) allSizes else sizes
@@ -153,7 +155,7 @@ internal fun ownTiles(id: IdentityState, config: Config): Map<String, OwnTile> {
         val dayStarts = content.tile_setups[tile]?.day_starts ?: 0
         val ofThis = placed[tile] ?: return@mapValues OwnTile(
             program, allSizes, config.approvedLines(tile), null, here, content.devices, senders, zone = zone, namedDevice = everywhere.first().first,
-            settings = settings, dayStarts = dayStarts, allowedHosts = content.allowedHosts(tile),
+            settings = settings, dayStarts = dayStarts, decidedHosts = content.decidedHosts(tile),
         )
         val (_, rows, dress) = ofThis.first()
         val sizes = ofThis.filter { it.rows == rows && it.dress == dress }.mapTo(LinkedHashSet()) { it.size }
@@ -161,7 +163,7 @@ internal fun ownTiles(id: IdentityState, config: Config): Map<String, OwnTile> {
         val approved = config.approvedLines(tile)
         OwnTile(
             program, sizes, approved, rows, here, content.devices, senders, dress, zone, drawnSizes,
-            settings = settings, dayStarts = dayStarts, allowedHosts = content.allowedHosts(tile),
+            settings = settings, dayStarts = dayStarts, decidedHosts = content.decidedHosts(tile),
         )
     }
 }
@@ -780,7 +782,12 @@ internal class TileRuntime(
 
         private suspend fun printed(runner: TileRunner, declared: TileDeclaration, source: Source, now: Long): String {
             val name = source.need?.takeIf { declared.sendsSettings(it) } ?: return source.read()
-            return runner.answerOf(declared, name, declared.settingValues(tile.value.settings), tile.value.allowedHosts, now, ask)
+            val host = when (val hosts = runner.fixedHosts(declared, now)) {
+                is TileResult.Failed -> throw TileSourceFailure(hosts.problem.describe())
+                is TileResult.Ok -> hosts.value.getValue(name)
+            }
+            val ownHost = listOf(AllowedHost(host = host, settings = declared.needs.getValue(name).uses))
+            return runner.answerOf(declared, name, declared.settingValues(tile.value.settings), tile.value.decidedHosts ?: ownHost, now, ask)
         }
 
         private fun TileDeclaration.sendsSettings(name: String) = needs[name]?.let { it.url != null && (it.asks || it.uses.isNotEmpty()) } == true
@@ -789,11 +796,12 @@ internal class TileRuntime(
             val name = source.need?.takeIf { declared.sendsSettings(it) } ?: return
             val hosts = (runner.fixedHosts(declared, env.clock.now().toEpochMilliseconds()) as? TileResult.Ok)?.value ?: return
             val sent = AllowedHost(host = hosts.getValue(name), settings = declared.needs.getValue(name).uses)
-            if (tile.value.allowedHosts.allows(sent)) return
+            fun mayGo(own: OwnTile) = own.decidedHosts?.allows(sent) ?: true
+            if (mayGo(tile.value)) return
             markUngranted(ungranted + (name to sent))
             report(sourceStatus())
             outside.update { it.failing(name) }
-            tile.first { it.allowedHosts.allows(sent) }
+            tile.first(::mayGo)
             markUngranted(ungranted - name)
             val now = sourceStatus()
             if (now == TileStatus.Drawn) statuses.update { it - id } else report(now)

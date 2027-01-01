@@ -8,12 +8,20 @@ import app.fresence.client.delivery.Network
 import app.fresence.client.scenario
 import app.fresence.model.InputReading
 import app.fresence.model.mergeInputs
+import fresence.content.v1.AllowedHost
+import fresence.content.v1.ElementRef
 import fresence.content.v1.InputProblem
+import fresence.content.v1.Layout
+import fresence.content.v1.Place
+import fresence.content.v1.SceneTile
+import fresence.content.v1.TileProgram
+import fresence.content.v1.Widget
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import org.junit.After
 import org.junit.ClassRule
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -67,6 +75,33 @@ class TileInputScenarioTest {
         tablet.core.tileInputs.objects.awaitWhere(60.seconds, "the queued write arrives", { it.toString() }) { it.size == 2 }
         tablet.await("the later value") { it.value?.data_ == 1500.0 }
         reopened.await("the later value") { it.value?.data_ == 1500.0 }
+    }
+
+    @Test
+    fun aHostAllowedOnOneDeviceIsAllowedOnAnotherAndStaysSoAfterARestart() = scenario {
+        TileApi.builtAs("0-dev")
+        val (phone, tablet) = pair()
+        val program = TileProgram(
+            code = "tile({ api: 2, name: 'T', settings: { nick: { type: 'text', label: 'Nick', value: 'anna' } }, sample: { rating: { now: 1 } }, " +
+                "render: ({ data }) => ({ nodes: [text(String(data.rating?.now ?? '-'), 0, 0, 12)] }) });",
+            source = "source({ needs: { rating: { uses: ['nick'], every: '1h', url: s => 'https://chess.invalid/' + s.nick, read: a => a } } });",
+        )
+        val widget = Widget(place = Place(cols = 2, rows = 1), scene = SceneTile(ref = ElementRef(element = "tile_chess", device = tablet.id())))
+        phone.editAccount(null) {
+            it.copy(main_card = it.main_card?.copy(layout = Layout(detail = listOf(widget))), tiles = mapOf("chess" to program))
+        }
+        val asked = tablet.core.tiles.awaitedHosts.awaitWhere(60.seconds, "the tablet asks for the host", { it.toString() }) { it.isNotEmpty() }
+        val hosts = listOf(AllowedHost(host = "chess.invalid", settings = listOf("nick")))
+        assertEquals(mapOf("chess" to hosts), asked)
+
+        phone.core.tiles.custom.allowTileHosts("chess", hosts)
+        tablet.core.tiles.awaitedHosts.awaitWhere(60.seconds, "the tablet stops asking", { it.toString() }) { it.isEmpty() }
+
+        tablet.kill()
+        harness.setOffline(true)
+        val reopened = harness.device("tablet", home = tablet.home)
+        val held = checkNotNull(reopened.awaitModel(30.seconds) { "chess" in it.me?.content?.tiles.orEmpty() }.me).content
+        assertEquals(hosts, held.allowedHosts("chess"))
     }
 
     private suspend fun pair(): Pair<TestDevice, TestDevice> {

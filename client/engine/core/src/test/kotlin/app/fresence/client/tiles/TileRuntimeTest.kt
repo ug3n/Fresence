@@ -8,6 +8,7 @@ import app.fresence.client.delivery.publish.Life
 import app.fresence.client.testEnv
 import app.fresence.client.tiles.drawings.DrawingOffers
 import app.fresence.client.tiles.drawings.DrawnTile
+import app.fresence.model.AccountContent
 import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
 import app.fresence.model.RoomId
@@ -33,6 +34,7 @@ import fresence.content.v1.Storage
 import fresence.content.v1.TextTile
 import fresence.content.v1.TileChoice
 import fresence.content.v1.TileProgram
+import fresence.content.v1.TileSetup
 import fresence.content.v1.TileState
 import fresence.content.v1.Weather
 import fresence.content.v1.WeatherHour
@@ -165,7 +167,7 @@ private val granted = listOf(
 )
 
 private fun TestScope.bench(program: TileProgram = gpu, line: String? = "gpu", sharing: TileSharing? = null, allowed: List<AllowedHost> = granted) =
-    Bench(this, OwnTile(program, setOf(small), setOfNotNull(line), senders = setOf("there".encodeUtf8().hex()), allowedHosts = allowed), sharing)
+    Bench(this, OwnTile(program, setOf(small), setOfNotNull(line), senders = setOf("there".encodeUtf8().hex()), decidedHosts = allowed), sharing)
 
 private const val FEEDER =
     "tile({ sample: { load: '1' }, state: { fed: 0 }, on: { feed: { friends: true, label: 'Feed', run: s => s } }, " +
@@ -305,7 +307,7 @@ class TileRuntimeTest {
         assertEquals(waits, bench.runtime.awaitedHosts.value)
         assertTrue("evil.example" in assertIs<TileStatus.NoData>(bench.status).message)
 
-        bench.edit { it.copy(allowedHosts = it.allowedHosts.joined(waits.getValue("gpu"))) }
+        bench.edit { it.copy(decidedHosts = it.allowedHosts.joined(waits.getValue("gpu"))) }
         runCurrent()
         assertTrue("https://evil.example/a" in bench.ran)
         assertEquals(emptyMap(), bench.runtime.awaitedHosts.value)
@@ -318,10 +320,51 @@ class TileRuntimeTest {
         keyWaitsForTheOwner(keyed)
     }
 
+    private val oldKeyed = keyed.copy(code = keyed.code.replace("api: 2, ", ""))
+
+    private fun stored(program: TileProgram) = AccountContent(
+        tiles = mapOf("gpu" to program),
+        tile_setups = mapOf("gpu" to TileSetup(settings = mapOf("token" to FieldValue(key = "sk-old"), "nick" to FieldValue(text = "bob")))),
+    )
+
+    private fun TestScope.benchOf(account: AccountContent): Bench {
+        val settings = account.tile_setups.getValue("gpu").settings
+        val own = OwnTile(account.tiles.getValue("gpu"), setOf(small), emptySet(), settings = settings, decidedHosts = account.decidedHosts("gpu"))
+        return Bench(this, own).also { it.answer = { """{"v": "ok"}""" } }
+    }
+
+    @Test
+    fun anOldTileWithTypedSettingsAndNoStoredPermissionKeepsReading() = runTest {
+        val bench = benchOf(stored(oldKeyed))
+        advanceTimeBy(70.minutes)
+        runCurrent()
+
+        assertTrue(bench.ran.count { it == "https://example.com/a" } >= 2, bench.ran.toString())
+        assertTrue("https://example.org/bob" in bench.ran, bench.ran.toString())
+        assertTrue(mapOf("X-Key" to "sk-old") in bench.sentHeaders, bench.sentHeaders.toString())
+        assertEquals("bob - ok", bench.texts.last())
+        assertEquals(emptyMap(), bench.runtime.awaitedHosts.value)
+        assertEquals(TileStatus.Drawn, bench.status ?: TileStatus.Drawn)
+    }
+
     @Test
     fun anOldProgramSendsAStoredKeyToAnotherHostOnlyOnceTheOwnerAllowsIt() = runTest {
         TileApi.builtAs("0-dev")
-        keyWaitsForTheOwner(keyed.copy(code = keyed.code.replace("api: 2, ", "")))
+        keyWaitsForTheOwner(oldKeyed)
+    }
+
+    @Test
+    fun aNewTileWithNoStoredPermissionSaysWhichHostsWaitForTheOwner() = runTest {
+        TileApi.builtAs("0-dev")
+        val bench = benchOf(stored(keyed))
+        advanceTimeBy(70.minutes)
+        runCurrent()
+
+        assertEquals(emptyList(), bench.ran)
+        val waits = listOf(AllowedHost(host = "example.com", settings = listOf("token")), AllowedHost(host = "example.org", settings = listOf("nick")))
+        assertEquals(mapOf("gpu" to waits), bench.runtime.awaitedHosts.value)
+        assertEquals("own: example.com waits for the owner's permission, it gets token", assertIs<TileStatus.NoData>(bench.status).message)
+        assertEquals("bob - -", bench.texts.last())
     }
 
     @Test
