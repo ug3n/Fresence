@@ -13,6 +13,7 @@ import app.fresence.client.tiles.check.writtenSetting
 import app.fresence.model.AccountContent
 import app.fresence.model.ClientError
 import app.fresence.model.READ_BY
+import app.fresence.model.StoredTile
 import app.fresence.model.canvas.canvasCost
 import app.fresence.model.drawingDevice
 import app.fresence.model.mixingDevice
@@ -1036,7 +1037,7 @@ private fun AccountContent.replacedOnCard(tile: String, before: TileProgram?, pr
     val placed = tiles[tile]
     if (before == null || placed == null || placed.code != before.code || placed.source != before.source) return this
     val replaced = placed.copy(name = program.name, request = program.request, code = program.code, source = program.source)
-    return copy(tiles = tiles + (tile to replaced)).writtenToSets(tile, placed, replaced)
+    return copy(tiles = tiles + (tile to replaced)).writtenToSets(tile, StoredTile.Old(placed), StoredTile.Old(replaced))
 }
 
 /** One line for the screen and the agent. */

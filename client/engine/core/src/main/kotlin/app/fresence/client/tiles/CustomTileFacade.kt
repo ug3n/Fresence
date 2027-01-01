@@ -8,6 +8,7 @@ import app.fresence.model.AccountContent
 import app.fresence.model.DeviceId
 import app.fresence.model.InputReading
 import app.fresence.model.RoomId
+import app.fresence.model.StoredTile
 import app.fresence.model.TileRebinding
 import app.fresence.model.heldBySet
 import app.fresence.model.openCards
@@ -42,11 +43,13 @@ import app.fresence.model.scene.TileUndo
 import app.fresence.model.scene.TileVersion
 import app.fresence.model.scene.UnnamedRequest
 import app.fresence.model.scene.holdsAs
+import app.fresence.model.storedTile
 import app.fresence.model.tileVersions
 import app.fresence.model.tiles.TileAnswered
 import app.fresence.model.tiles.TileAsk
 import app.fresence.model.toInstant
 import app.fresence.model.untuned
+import app.fresence.model.withStoredTile
 import app.fresence.model.writtenToSets
 import fresence.content.v1.AllowedHost
 import fresence.content.v1.Device
@@ -558,7 +561,7 @@ internal class CustomTileFacade(
         if (sameKind && reads == old.reads() && new.app == old.app && new.mixesDevices() == old.mixesDevices()) return null
         val here = checkNotNull(device()) { "no account" }
         val app = content.value?.devices.orEmpty().readAtDrawer(new, here)
-        return TileRebinding(tile, after, reads, here, placement.binding?.drawer, app, placement.programName)
+        return TileRebinding(tile, StoredTile.Old(after), reads, here, placement.binding?.drawer, app, placement.programName)
     }
 
     override fun rebinding(tile: String): TileRebinding? = rebindings[tile]
@@ -702,7 +705,8 @@ private fun AccountContent?.program(tile: String, version: Int?): TileProgram? {
     return tileVersions(tile).firstOrNull { it.first == version }?.second?.program
 }
 
-private fun AccountContent.onCard(tile: String, program: TileProgram) = writtenToSets(tile, tiles[tile], program).copy(tiles = tiles + (tile to program))
+private fun AccountContent.onCard(tile: String, program: TileProgram) =
+    writtenToSets(tile, storedTile(tile), StoredTile.Old(program)).withStoredTile(tile, StoredTile.Old(program))
 
 private fun TileProgram.with(setup: TileSetup) =
     copy(knobs = setup.knobs.toJson().toStruct(), living = setup.living, tone = setup.tone.wire(), choices = choicesBy(setup.devices))

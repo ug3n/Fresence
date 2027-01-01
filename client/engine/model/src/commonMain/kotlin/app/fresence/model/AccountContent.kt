@@ -2,7 +2,6 @@ package app.fresence.model
 
 import app.fresence.protocol.TILE_CODE_MAX_BYTES
 import app.fresence.protocol.TILE_CODE_MAX_PACKED_BYTES
-import app.fresence.protocol.TILE_DRAFTS_MAX
 import app.fresence.protocol.TILE_NAME_MAX_CHARS
 import app.fresence.protocol.TILE_NOTE_MAX_CHARS
 import app.fresence.protocol.TILE_PROGRAMS_MAX
@@ -267,7 +266,7 @@ fun tileRefusal(before: AccountContent, after: AccountContent): String? {
         after.tile_states.changedFrom(before.tile_states).any { TileState.ADAPTER.encodedSize(it) > TILE_STATE_MAX_BYTES } ->
             "tile_state_too_large"
 
-        after.looseTiles().let { loose -> loose.size > TILE_PROGRAMS_MAX && loose.any { it !in before.tiles } } -> "tiles_full"
+        after.looseTiles().let { loose -> loose.size > TILE_PROGRAMS_MAX && loose.any { it !in before.tileIds } } -> "tiles_full"
 
         after.tile_wishes.changedFrom(before.tile_wishes).any { it.text.length > TILE_WISH_MAX_CHARS } -> "tile_wish_too_long"
 
@@ -288,31 +287,18 @@ private fun customTileRefusal(before: AccountContent, after: AccountContent): St
     }
 }
 
-private fun AccountContent.looseTiles(): List<String> = tiles.keys.filterNot(::heldBySet)
+private fun AccountContent.looseTiles(): List<String> = tileIds.filterNot(::heldBySet)
 
 private fun <V> Map<String, V>.changedFrom(before: Map<String, V>): Collection<V> = filter { (key, value) -> before[key] != value }.values
 
-/**
- * Adds the next version of the tile, or rewrites the one it `replaces`; the oldest versions of all tiles make room for a new one.
- * What the card shows becomes a version first when none holds it, as with a tile that came with a whole card.
- */
-fun AccountContent.withDraft(tile: String, draft: TileDraft, replaces: Int? = null): AccountContent {
-    if (replaces != null && draftKey(tile, replaces) in tile_drafts) return copy(tile_drafts = tile_drafts + (draftKey(tile, replaces) to draft))
-    val placed = tiles[tile]?.untuned()?.takeIf { on -> tileVersions(tile).none { it.second.program?.untuned() == on } && draft.program?.untuned() != on }
-    val kept = if (placed == null) this else withNext(tile, TileDraft(program = placed, put_at = draft.put_at))
-    return kept.withNext(tile, draft)
-}
+/** [withVersion] of an old program. */
+fun AccountContent.withDraft(tile: String, draft: TileDraft, replaces: Int? = null): AccountContent =
+    withVersion(tile, NewVersion(StoredTile.Old(draft.program ?: TileProgram()), draft.note, draft.put_at, stamp = ""), replaces)
 
 /** The program without what the user sets on the card. */
 fun TileProgram.untuned() = copy(knobs = null, living = null, tone = "", choices = emptyMap())
 
-private fun AccountContent.withNext(tile: String, draft: TileDraft): AccountContent {
-    val next = (tileVersions(tile).lastOrNull()?.first ?: 0) + 1
-    val held = tile_drafts.entries.sortedByDescending { it.value.put_at?.getEpochSecond() ?: 0 }.take(TILE_DRAFTS_MAX - 1)
-    return copy(tile_drafts = held.associate { it.key to it.value } + (draftKey(tile, next) to draft))
-}
-
-/** The versions of the tile by number, oldest first. */
+/** The versions of the tile in the old format by number, oldest first; [heldVersions] has those of both. */
 fun AccountContent.tileVersions(tile: String): List<Pair<Int, TileDraft>> = tile_drafts.entries.mapNotNull { (key, draft) ->
     val number = key.substringAfterLast('/').toIntOrNull()
     if (number == null || key != draftKey(tile, number)) null else number to draft
@@ -320,8 +306,8 @@ fun AccountContent.tileVersions(tile: String): List<Pair<Int, TileDraft>> = tile
 
 /** What the owner asked for over the versions of the tile, oldest first. Past the bound of a wish the first request and the newest ones stay. */
 fun AccountContent.ownerWords(tile: String): String {
-    val asked = (tileVersions(tile).map { it.second.program } + tiles[tile])
-        .mapNotNull { program -> program?.request?.trim()?.takeIf { it.isNotEmpty() } }.distinct()
+    val asked = (heldVersions(tile).map { it.stored } + storedTile(tile))
+        .mapNotNull { held -> held?.request?.trim()?.takeIf { it.isNotEmpty() } }.distinct()
     val first = asked.firstOrNull() ?: return ""
     var left = TILE_WISH_MAX_CHARS - first.length
     val changes = asked.drop(1).asReversed().takeWhile { change ->
@@ -331,14 +317,14 @@ fun AccountContent.ownerWords(tile: String): String {
     return (listOf(first) + changes.asReversed()).joinToString("\n")
 }
 
-private fun draftKey(tile: String, version: Int) = "$tile/$version"
+internal fun draftKey(tile: String, version: Int) = "$tile/$version"
 
 /**
  * Drops what belonged to the tiles this edit removed. A state may arrive before its program, so one with no program
  * stays, and so does one of a tile that a saved card holds.
  */
 fun AccountContent.withoutLeftovers(before: AccountContent): AccountContent {
-    val removed = (before.tiles.keys + before.custom_tiles.keys).filterNot(::holdsTile).toSet()
+    val removed = before.tileIds.filterNot { it in tileIds || heldBySet(it) }.toSet()
     if (removed.isEmpty()) return this
     return copy(
         tile_states = tile_states - removed,
@@ -350,6 +336,3 @@ fun AccountContent.withoutLeftovers(before: AccountContent): AccountContent {
         open_tiles = open_tiles.filterValues { it.widget?.program?.tile !in removed },
     )
 }
-
-private fun AccountContent.holdsTile(tile: String): Boolean = tile in tiles || tile in custom_tiles || heldBySet(tile) ||
-    saved_cards.values.any { card -> card.custom_tiles.keys.any { it.tileOrigin == tile.tileOrigin } }

@@ -14,6 +14,7 @@ import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
 import fresence.content.v1.SavedCard
 import fresence.content.v1.TileProgram
+import fresence.content.v1.TileSetup
 import fresence.content.v1.Widget
 import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
@@ -29,13 +30,17 @@ private const val COPY_HASH_CHARS = 8
 val String.tileOrigin: String get() = substringBefore(COPY_MARK)
 
 // Named by the program, so a second run of the same edit makes the same copy.
-private fun copyId(tile: String, program: TileProgram) =
-    "${tile.tileOrigin}$COPY_MARK${"${program.code}\u0000${program.source}".encodeUtf8().sha256().hex().take(COPY_HASH_CHARS)}"
-
-private fun TileProgram.runsAs(other: TileProgram) = code == other.code && source == other.source
+private fun copyId(tile: String, stored: StoredTile): String {
+    val program = when (stored) {
+        is StoredTile.Old -> "${stored.program.code}\u0000${stored.program.source}".encodeUtf8()
+        is StoredTile.New -> "${stored.tile.code.hex()}\u0000${stored.tile.source}".encodeUtf8()
+    }
+    return "${tile.tileOrigin}$COPY_MARK${program.sha256().hex().take(COPY_HASH_CHARS)}"
+}
 
 /** True when a saved card holds the tile or the one it is a copy of. */
-fun AccountContent.heldBySet(tile: String): Boolean = saved_cards.values.any { card -> card.tiles.keys.any { it.tileOrigin == tile.tileOrigin } }
+fun AccountContent.heldBySet(tile: String): Boolean =
+    saved_cards.values.any { card -> (card.tiles.keys + card.custom_tiles.keys).any { it.tileOrigin == tile.tileOrigin } }
 
 private fun Widget.withRefs(change: (ElementRef) -> ElementRef): Widget = copy(
     background = background?.let { it.copy(element = it.element?.let(change)) },
@@ -85,16 +90,17 @@ fun AccountContent.keepingHandMade(card: String, kept: String, now: Instant): Ac
     if (byAgent || layout.row.isEmpty() && layout.detail.isEmpty()) return this
     val others = copy(saved_cards = saved_cards - card)
     if (others.savedAs(layout) != null || packs.mapNotNull { it.layout }.any(layout::looksLike)) return this
-    val set = saved.tiles.mapValues { (tile, program) -> tiles[tile]?.takeIf { it.runsAs(program) }?.let(program::setAs) ?: program }
+    val set = saved.storedTiles.mapValues { (tile, held) -> storedTile(tile)?.takeIf { it.runsAs(held) }?.let(held::setAs) ?: held }
     val name = freeCardName(saved.name).take(SAVED_CARD_NAME_MAX_CHARS)
-    return copy(saved_cards = saved_cards + (kept to SavedCard(name = name, layout = layout, tiles = set, made_at = now.toWire())))
+    val own = SavedCard(name = name, layout = layout, made_at = now.toWire()).withStoredTiles(set)
+    return copy(saved_cards = saved_cards + (kept to own))
 }
 
 /** The tiles a saved card brought or dropped, as they were, for [takingBack]. */
 class ReplacedTiles internal constructor(
     internal val touched: Set<String>,
-    internal val before: Map<String, TileProgram>,
-    internal val after: Map<String, TileProgram>,
+    internal val before: Map<String, StoredTile>,
+    internal val after: Map<String, StoredTile>,
 )
 
 /** `content` holds everything but the card on show: the caller writes `layout` to the scope in the same edit. */
@@ -150,19 +156,25 @@ private fun AccountContent.putOnShow(set: SavedCard, room: RoomId?, bind: (eleme
     val renamed = arriving.entries.associate { (tile, arrival) -> tile to arrival.first }
     val incoming = arriving.values.toMap()
     val layout = (set.layout ?: Layout()).withTiles { rebound(it.renaming(renamed), bind) }
-    val left = tiles.filterKeys { it in beside || !heldBySet(it) }
-    val after = left + incoming
-    val touched = (tiles.keys + after.keys).filter { tiles[it] != after[it] }.toSet()
+    val held = storedTiles
+    val after = held.filterKeys { it in beside || !heldBySet(it) } + incoming
+    val touched = (held.keys + after.keys).filter { held[it] != after[it] }.toSet()
     val remembered = renamed.mapNotNull { (tile, id) -> tile_states[tile]?.takeIf { id !in tile_states }?.let { id to it } }
-    val content = copy(tiles = after, tile_states = tile_states + remembered)
-    return BroughtCard(content, layout, ReplacedTiles(touched, tiles.filterKeys { it in touched }, after.filterKeys { it in touched }))
+    val content = withStoredTiles(after).copy(tile_states = tile_states + remembered)
+    return BroughtCard(content, layout, ReplacedTiles(touched, held.filterKeys { it in touched }, after.filterKeys { it in touched }))
 }
 
 /** By tile of `card`: the id it comes on show under, and the program there. */
-private fun AccountContent.arriving(card: SavedCard, beside: Set<String>) = card.tiles.entries.associate { (tile, program) ->
-    val live = tiles[tile]
-    val id = if (live != null && !live.runsAs(program) && tile in beside) copyId(tile, program) else tile
-    tile to (id to (tiles[id]?.takeIf { it.runsAs(program) } ?: program))
+private fun AccountContent.arriving(card: SavedCard, beside: Set<String>) = card.storedTiles.entries.associate { (tile, held) ->
+    val live = storedTile(tile)
+    val id = if (live != null && !live.runsAs(held) && tile in beside) copyId(tile, held) else tile
+    tile to (id to (storedTile(id)?.takeIf { it.runsAs(held) } ?: held.withAnswersOf(tile_setups[id])))
+}
+
+/** What the owner told the tile itself outlives the card; its look is that of the card. */
+private fun StoredTile.withAnswersOf(own: TileSetup?): StoredTile {
+    if (this !is StoredTile.New || own == null) return this
+    return copy(setup = own.copy(knobs = setup.knobs, choices = setup.choices, living = setup.living))
 }
 
 private fun Widget.renaming(renamed: Map<String, String>) = withRefs { ref ->
@@ -189,21 +201,20 @@ fun AccountContent.keeping(kept: KeptCard, shown: Layout, now: Instant): Account
     val card = SavedCard(
         name = kept.name.take(SAVED_CARD_NAME_MAX_CHARS),
         layout = shown,
-        tiles = tiles.filterKeys { it in shown.customTiles },
         made_at = now.toWire(),
-    )
+    ).withStoredTiles(storedTiles.filterKeys { it in shown.customTiles })
     return copy(saved_cards = saved_cards + (kept.id to card))
 }
 
 /** What the user set on the tiles while the card was on show goes with it, onto a program the agent has changed since too. */
 private fun AccountContent.withSettingsIn(card: String, shown: Layout): AccountContent {
     val saved = saved_cards.getValue(card)
-    val onShow = shown.customTiles.mapNotNull { id -> tiles[id]?.let { id to it } }.toMap()
-    val set = saved.tiles.mapValues { (tile, program) ->
+    val onShow = shown.customTiles.mapNotNull { id -> storedTile(id)?.let { id to it } }.toMap()
+    val set = saved.storedTiles.mapValues { (tile, held) ->
         val live = onShow[tile] ?: onShow.entries.firstOrNull { it.key.tileOrigin == tile.tileOrigin }?.value
-        if (live == null) program else program.copy(knobs = live.knobs, living = live.living, tone = live.tone)
+        if (live == null) held else held.tunedAs(live)
     }
-    return copy(saved_cards = saved_cards + (card to saved.copy(tiles = set)))
+    return copy(saved_cards = saved_cards + (card to saved.withStoredTiles(set)))
 }
 
 /** The custom tiles a change of the main card, or of `room`, leaves alone: those of the other cards and those open without a card. */
@@ -224,15 +235,18 @@ private fun AccountContent.shownBeside(room: RoomId?): Set<String> {
 fun AccountContent.takingBack(replaced: ReplacedTiles, room: RoomId? = null, left: AccountContent = this): AccountContent {
     val beside = left.shownBeside(room)
     val anywhere = left.shownBeside(null) + left.main_card?.layout?.customTiles.orEmpty()
-    val borrowed = left.saved_cards.values.flatMapTo(HashSet()) { card -> card.layout?.customTiles.orEmpty().filterNot(card.tiles::containsKey) }
+    val borrowed = left.saved_cards.values.flatMapTo(HashSet()) { card ->
+        card.layout?.customTiles.orEmpty().filterNot { it in card.tiles || it in card.custom_tiles }
+    }
+    val held = storedTiles
     val back = replaced.touched.filterTo(HashSet()) { tile ->
-        tiles[tile] == replaced.after[tile] && when (tile) {
+        held[tile] == replaced.after[tile] && when (tile) {
             !in replaced.before -> tile !in anywhere && tile !in borrowed
             in replaced.after -> tile !in beside && tile !in borrowed
             else -> true
         }
     }
-    return copy(tiles = tiles - back + replaced.before.filterKeys { it in back })
+    return withStoredTiles(held - back + replaced.before.filterKeys { it in back })
 }
 
 fun AccountContent.withCardRenamed(card: String, name: String): AccountContent {
@@ -244,22 +258,31 @@ fun AccountContent.withCardRenamed(card: String, name: String): AccountContent {
 fun AccountContent.withoutSavedCard(card: String): AccountContent {
     val saved = saved_cards[card] ?: return copy(tile_wishes = tile_wishes - card)
     val left = copy(saved_cards = saved_cards - card, tile_wishes = tile_wishes - card)
-    val origins = saved.tiles.keys.map { it.tileOrigin }.toSet()
-    val forgotten = tile_states.keys.filter { it.tileOrigin in origins && it !in tiles && !left.heldBySet(it) }
-    return left.copy(tile_states = tile_states - forgotten.toSet())
+    val origins = saved.storedTiles.keys.map { it.tileOrigin }.toSet()
+    fun forgotten(held: Set<String>) = held.filter { it.tileOrigin in origins && it !in tileIds && !left.heldBySet(it) }.toSet()
+    return left.copy(tile_states = tile_states - forgotten(tile_states.keys), tile_setups = tile_setups - forgotten(tile_setups.keys))
 }
 
 private fun TileProgram.setLike(other: TileProgram) = setAs(other) == this
 
-private fun TileProgram.setAs(other: TileProgram) = copy(knobs = other.knobs, living = other.living, tone = other.tone, choices = other.choices)
-
-private fun SavedCard.body() = listOf(layout, tiles.mapValues { it.value.setAs(TileProgram()) }, custom_tiles, plan, makeup, made_at, theme, corrected)
+private fun SavedCard.body() = listOf(
+    layout,
+    tiles.mapValues { it.value.untuned() },
+    custom_tiles.mapValues { it.value.copy(tone = "") },
+    plan,
+    makeup,
+    made_at,
+    theme,
+    corrected,
+)
 
 /** Puts `after` into every saved card that holds `before`, the program it takes the place of on the card. */
-fun AccountContent.writtenToSets(tile: String, before: TileProgram?, after: TileProgram): AccountContent {
+fun AccountContent.writtenToSets(tile: String, before: StoredTile?, after: StoredTile): AccountContent {
     if (before == null) return this
     val written = saved_cards.mapValues { (_, card) ->
-        card.copy(tiles = card.tiles.mapValues { (id, held) -> if (id.tileOrigin == tile.tileOrigin && held.runsAs(before)) after else held })
+        val held = card.storedTiles
+        val next = held.mapValues { (id, one) -> if (id.tileOrigin == tile.tileOrigin && one.runsAs(before)) after else one }
+        if (next == held) card else card.withStoredTiles(next)
     }
     return if (written == saved_cards) this else copy(saved_cards = written)
 }
@@ -275,9 +298,14 @@ fun mergeSavedCard(base: SavedCard, mine: SavedCard, newest: SavedCard): SavedCa
         val set = mine.tiles[tile]?.takeIf { before == null || !it.setLike(before) } ?: newest.tiles[tile]
         if (set == null) program else program.setAs(set)
     }
+    val custom = made.custom_tiles.mapValues { (id, tile) ->
+        val set = mine.custom_tiles[id]?.takeIf { it.tone != base.custom_tiles[id]?.tone } ?: newest.custom_tiles[id]
+        if (set == null) tile else tile.copy(tone = set.tone)
+    }
     return made.copy(
         name = if (mine.name == base.name) newest.name else mine.name,
         tiles = tiles,
+        custom_tiles = custom,
         tile_setups = pickEntries(base.tile_setups, mine.tile_setups, newest.tile_setups).filterKeys { it in made.custom_tiles },
         used = if (mine.used == base.used) newest.used else mine.used,
         unknownFields = newest.unknownFields,
@@ -293,5 +321,5 @@ internal fun savedCardRefusal(before: AccountContent, after: AccountContent): St
     }
 }
 
-private fun SavedCard.isTooLarge() = tiles.size > SAVED_CARD_TILES_MAX || name.length > SAVED_CARD_NAME_MAX_CHARS ||
+private fun SavedCard.isTooLarge() = storedTiles.size > SAVED_CARD_TILES_MAX || name.length > SAVED_CARD_NAME_MAX_CHARS ||
     plan.length > SAVED_CARD_PLAN_MAX_CHARS || SavedCard.ADAPTER.encodedSize(this) > SAVED_CARD_MAX_BYTES

@@ -132,7 +132,7 @@ class TileSharingTest {
         val program = TileProgram(name = "Water", code = "new")
         val content = AccountContent(tiles = mapOf("water" to program)).openedTo(rooms, scene, now)
 
-        val moved = TileRebinding("water", program, TileReads.ANY, phone, null, programName = "Water").onEveryCard(content)
+        val moved = TileRebinding("water", StoredTile.Old(program), TileReads.ANY, phone, null, programName = "Water").onEveryCard(content)
 
         assertEquals(ProgramTile(tile = "water"), moved.open_tiles.values.single().widget?.program)
     }

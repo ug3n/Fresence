@@ -15,6 +15,7 @@ import app.fresence.demo.SampleAgent
 import app.fresence.model.AccountContent
 import app.fresence.model.Agent
 import app.fresence.model.ClientError
+import app.fresence.model.StoredTile
 import app.fresence.model.TileReads
 import app.fresence.model.TileRebinding
 import app.fresence.model.mergeContent
@@ -180,14 +181,14 @@ class EditorSavingTest : MainClockTest() {
     private class Rebinding(private val sample: SampleAgent) : Agent by sample {
         private val before = TileProgram(code = "reads the phone")
         private val after = TileProgram(code = "needs a shell")
-        private val rebinding = TileRebinding("water", after, TileReads.SHELL, Computer, Computer)
+        private val rebinding = TileRebinding("water", StoredTile.Old(after), TileReads.SHELL, Computer, Computer)
         private var placed = false
 
         override val customTiles = object : CustomTiles by sample.customTiles {
             override suspend fun placeTile(look: TileLook, approvedLines: List<String>): ElementRef {
                 placed = true
                 sample.editAccount(null) {
-                    val next = it.writtenToSets("water", before, after).copy(tiles = it.tiles + ("water" to after))
+                    val next = it.writtenToSets("water", StoredTile.Old(before), StoredTile.Old(after)).copy(tiles = it.tiles + ("water" to after))
                     rebinding.onEveryCard(next)
                 }
                 return ElementRef(element = TILE_PREFIX + "water", device = Computer)

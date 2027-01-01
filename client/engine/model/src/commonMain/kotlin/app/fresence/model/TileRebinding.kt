@@ -9,7 +9,6 @@ import fresence.content.v1.Device
 import fresence.content.v1.DeviceKind
 import fresence.content.v1.Layout
 import fresence.content.v1.SavedCard
-import fresence.content.v1.TileProgram
 import fresence.content.v1.Widget
 import okio.ByteString
 
@@ -62,7 +61,7 @@ fun tileReads(shell: String?, app: List<String>): TileReads = when {
  */
 class TileRebinding(
     private val tile: String,
-    private val program: TileProgram,
+    private val program: StoredTile,
     private val reads: TileReads,
     private val writer: ByteString,
     private val placement: ByteString?,
@@ -70,7 +69,7 @@ class TileRebinding(
     private val programName: String? = null,
 ) {
     /** `layout` with the tile's widgets on devices that can draw it; as it is while `account` runs another program. */
-    fun on(account: AccountContent, layout: Layout): Layout = if (account.tiles[tile].isNewVersion()) moved(layout, tile, account) else layout
+    fun on(account: AccountContent, layout: Layout): Layout = if (account.storedTile(tile).isNewVersion()) moved(layout, tile, account) else layout
 
     fun onEveryCard(account: AccountContent): AccountContent = account.copy(
         main_card = account.main_card?.let { card -> card.copy(layout = card.layout?.let { on(account, it) }) },
@@ -82,13 +81,13 @@ class TileRebinding(
     )
 
     private fun onSaved(account: AccountContent, card: SavedCard): SavedCard {
-        val own = card.tiles.filter { (id, held) -> id.tileOrigin == tile.tileOrigin && held.isNewVersion() }.keys
+        val own = card.storedTiles.filter { (id, held) -> id.tileOrigin == tile.tileOrigin && held.isNewVersion() }.keys
         return own.fold(card) { saved, id ->
             saved.copy(layout = saved.layout?.let { moved(it, id, account) }, used = saved.used?.let { moved(it, id, account) })
         }
     }
 
-    private fun TileProgram?.isNewVersion() = this != null && code == program.code && source == program.source
+    private fun StoredTile?.isNewVersion() = this != null && runsAs(program)
 
     private fun moved(layout: Layout, id: String, account: AccountContent): Layout {
         fun Widget.moved(): Widget {
