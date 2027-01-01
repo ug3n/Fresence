@@ -54,7 +54,7 @@ private const val UNSIZED_TEXT = 16f
 const val STEPS_PER_UNIT = 10
 const val MAX_COLOR_CHARS = 320
 
-/** Every font a text of a canvas may name, in step with the faces of the card. */
+/** The fonts of the app a text of a canvas may name, in step with the faces of the card. A style pack adds its own. */
 val CANVAS_FONTS = setOf(
     "", "google_sans", "google_sans_flex", "google_sans_code", "material_symbols_rounded", "mono", "icon",
     "body", "strong", "hero", "tall", "wide", "light",
@@ -467,7 +467,7 @@ private class CanvasCount(private val outlines: List<Outline>, private val pictu
 
     private fun text(text: CanvasText, spot: Spot) {
         countChars(text.text.length)
-        need(text.font in CANVAS_FONTS) { "no font ${text.font}" }
+        need(text.font in CANVAS_FONTS || text.font in PACK_FONTS) { "no font ${text.font}" }
         checked(text.x, text.y)
         positive("the size of a text", text.size)
         notNegative("the width of a text", text.max, text.rim_width)

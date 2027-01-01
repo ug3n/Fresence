@@ -25,6 +25,26 @@ kotlin {
     }
 }
 
+// A style pack brings its fonts in its own folder, so shared code names none of them.
+val listPackFonts = tasks.register("listPackFonts") {
+    val packs = rootProject.layout.projectDirectory.dir("engine/core/src/main/resources/app/fresence/client/tiles/styles")
+    val out = layout.buildDirectory.dir("generated/packFonts")
+    inputs.files(fileTree(packs) { include("*/fonts/*.ttf") }).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(out)
+    doLast {
+        val names = packs.asFile.listFiles().orEmpty().flatMap { pack ->
+            pack.resolve("fonts").listFiles().orEmpty().filter { it.extension == "ttf" }.map { "${pack.name}/${it.nameWithoutExtension}" }
+        }.sorted()
+        val list = out.get().file("app/fresence/model/canvas/PackFonts.kt").asFile
+        list.parentFile.mkdirs()
+        list.writeText(
+            "package app.fresence.model.canvas\n\n" +
+                "internal val PACK_FONTS: Set<String> = setOf<String>(${names.joinToString { "\"$it\"" }})\n",
+        )
+    }
+}
+kotlin.sourceSets.commonMain { kotlin.srcDir(listPackFonts) }
+
 tasks.named<Test>("jvmTest") {
     inputs.dir(rootProject.layout.projectDirectory.dir("../protocol/tests/cases/stickers")).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir(rootProject.layout.projectDirectory.dir("../protocol/tests/cases/account")).withPathSensitivity(PathSensitivity.RELATIVE)

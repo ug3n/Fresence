@@ -80,13 +80,17 @@ private object CanvasTypefaces {
     private val faces = ConcurrentHashMap<CanvasFace, Typeface>()
 
     fun of(face: CanvasFace): Typeface = faces.computeIfAbsent(face) {
-        val base = files.computeIfAbsent(face.file, ::load)
+        val base = files.computeIfAbsent(face.file) { load(face) }
         if (face.axes.isEmpty()) base else base.makeClone(face.axes.map { (axis, value) -> FontVariation(axis, value) }.toTypedArray())
     }
 
-    private fun load(file: String): Typeface {
-        val bytes = URI(Res.getUri("font/$file.ttf")).toURL().openStream().use { it.readBytes() }
-        return checkNotNull(FontMgr.default.makeFromData(Data.makeFromBytes(bytes))) { "cannot read the font $file" }
+    private fun load(face: CanvasFace): Typeface {
+        val bytes = if (face.ofPack) {
+            face.packBytes()
+        } else {
+            URI(Res.getUri("font/${face.file}.ttf")).toURL().openStream().use { it.readBytes() }
+        }
+        return checkNotNull(FontMgr.default.makeFromData(Data.makeFromBytes(bytes))) { "cannot read the font ${face.file}" }
     }
 }
 

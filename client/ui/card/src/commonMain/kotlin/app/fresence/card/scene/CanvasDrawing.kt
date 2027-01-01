@@ -186,8 +186,12 @@ internal fun CanvasGradient.tones(color: (String) -> Int): List<Pair<Float, Int>
 
 internal val CanvasPattern.zoom: Float get() = scale ?: 1f
 
-/** [file] is a font of the app's resources. */
-internal data class CanvasFace(val file: String, val axes: Map<String, Float>)
+/** [file] is a font of the app's resources, or `<pack>@<version>/<name>` of a style pack. */
+internal data class CanvasFace(val file: String, val axes: Map<String, Float>) {
+    val ofPack: Boolean get() = PackFont.matches(file)
+}
+
+private val PackFont = Regex("[a-z0-9_-]+@[0-9]+/[a-z0-9_-]+")
 
 internal val CanvasFiles = mapOf(
     "" to "google_sans",
@@ -202,7 +206,11 @@ internal val CanvasFiles = mapOf(
 /** Weights go in steps, so that a list cannot ask for a thousand faces. The flexible font has no Cyrillic. */
 internal fun canvasFace(name: String, weight: Int, text: String): CanvasFace {
     val flex = FlexFaces[name]
-    val file = if (flex != null) "google_sans_flex" else requireNotNull(CanvasFiles[name]) { "no font $name" }
+    val file = when {
+        flex != null -> "google_sans_flex"
+        PackFont.matches(name) -> name
+        else -> requireNotNull(CanvasFiles[name]) { "no font $name" }
+    }
     val asked = weight.takeIf { it != 0 }?.let { sent ->
         val known = sent.toUInt().coerceAtMost(WEIGHT_MAX.toUInt()).toInt()
         max(WEIGHT_MIN, (known.toFloat() / WEIGHT_STEP).roundToInt() * WEIGHT_STEP)

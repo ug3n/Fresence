@@ -22,6 +22,8 @@ import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.graphics.SweepGradient
 import android.graphics.Typeface
+import android.graphics.fonts.Font
+import android.graphics.fonts.FontFamily
 import android.os.Build
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.ImageBitmap
@@ -49,6 +51,7 @@ import fresence.content.v1.CanvasPattern
 import fresence.content.v1.CanvasShade
 import fresence.content.v1.CanvasStroke
 import fresence.content.v1.CanvasText
+import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -82,10 +85,24 @@ private object CanvasTypefaces {
     private val faces = ConcurrentHashMap<CanvasFace, Typeface>()
 
     fun of(face: CanvasFace, assets: AssetManager): Typeface = faces.computeIfAbsent(face) {
-        val builder = Typeface.Builder(assets, Res.getUri("font/${face.file}.ttf").substringAfter(ASSETS))
-        if (face.axes.isNotEmpty()) builder.setFontVariationSettings(face.axes.entries.joinToString { (axis, value) -> "'$axis' $value" })
-        checkNotNull(builder.build()) { "cannot read the font ${face.file}" }
+        if (face.ofPack) ofPack(face) else ofApp(face, assets)
     }
+
+    private fun ofApp(face: CanvasFace, assets: AssetManager): Typeface {
+        val builder = Typeface.Builder(assets, Res.getUri("font/${face.file}.ttf").substringAfter(ASSETS))
+        if (face.axes.isNotEmpty()) builder.setFontVariationSettings(face.variations())
+        return checkNotNull(builder.build()) { "cannot read the font ${face.file}" }
+    }
+
+    private fun ofPack(face: CanvasFace): Typeface {
+        val bytes = face.packBytes()
+        val buffer = ByteBuffer.allocateDirect(bytes.size).put(bytes).apply { rewind() }
+        val builder = Font.Builder(buffer)
+        if (face.axes.isNotEmpty()) builder.setFontVariationSettings(face.variations())
+        return Typeface.CustomFallbackBuilder(FontFamily.Builder(builder.build()).build()).build()
+    }
+
+    private fun CanvasFace.variations() = axes.entries.joinToString { (axis, value) -> "'$axis' $value" }
 }
 
 /** The picture is a hardware bitmap: the layers of a list are drawn on the GPU. A lens bends from Android 13 on. */
