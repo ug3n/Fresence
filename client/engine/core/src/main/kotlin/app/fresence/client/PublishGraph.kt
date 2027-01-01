@@ -35,6 +35,7 @@ import app.fresence.client.runtime.derived
 import app.fresence.client.stickers.ExchangeEnds
 import app.fresence.client.stickers.ExchangeTimer
 import app.fresence.client.tiles.MAX_PRINTED_BYTES
+import app.fresence.client.tiles.OwnDrawingRooms
 import app.fresence.client.tiles.OwnTileRooms
 import app.fresence.client.tiles.OwnTiles
 import app.fresence.client.tiles.TileApi
@@ -112,13 +113,16 @@ internal class PublishGraph(
         .map { all -> all.entries.associate { (device, held) -> DeviceId(device) to held.mapKeys { ElementId(it.key) } } }
         .stateIn(env.scope, SharingStarted.Eagerly, emptyMap())
 
+    private val tileRooms = OwnTileRooms(
+        shown, rooms.state, rooms.synced, data.privacy, base.contentStore, writer, group.logs::catchUp,
+        { identity.crypto.cursor(it) }, data.cards::lastName,
+    )
+
     val tiles = OwnTiles(
         env, shown, stores.config.state, data.privacy, data.delivery.present, refreshView.state, serverClock, publisher, data.accountData, tileReads,
         platform.tileShell, BoundedText(base.publicHttp, platform.version, MAX_PRINTED_BYTES), editConfig,
-        OwnTileRooms(
-            shown, rooms.state, rooms.synced, data.privacy, base.contentStore, writer, group.logs::catchUp,
-            { identity.crypto.cursor(it) }, data.cards::lastName,
-        ),
+        tileRooms,
+        OwnDrawingRooms(shown, tileRooms, base.contentStore, writer, { identity.crypto.cursor(it) }, serverClock::now),
         data.intake.state,
         base.reconnect.count,
         deviceReadings,

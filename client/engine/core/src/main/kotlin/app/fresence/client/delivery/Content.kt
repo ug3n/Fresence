@@ -747,7 +747,7 @@ private fun Logger.wedged(group: ByteString, e: Exception) {
     }
 }
 
-private fun Written.logged() = LoggedObject(key, seq, content, own, valueSeq)
+internal fun Written.logged() = LoggedObject(key, seq, content, own, valueSeq)
 
 private fun ContentStore.overLog(row: ContentWrite, write: AccountWrite): AccountWrite? =
     write.over(all(row.group).map(Written::logged).newestByKey()[objectKey(write.content)])

@@ -5,6 +5,7 @@ import app.fresence.model.HeldDrawing
 import app.fresence.model.shownDrawing
 import app.fresence.model.toInstant
 import app.fresence.model.toWire
+import fresence.content.v1.TileArt
 import fresence.content.v1.TileDrawing
 import fresence.content.v1.TileWithdrawal
 import okio.ByteString
@@ -41,9 +42,11 @@ internal class TileInRoom(private val device: ByteString, private val held: List
 
     private fun TileDrawing.isOver() = valid_until?.let { it.toInstant() <= now } ?: true
 
-    private fun TileDrawing.looksLike(other: TileDrawing) = !other.isOver() && format == other.format &&
-        unpackedArt(art).let { it != null && it == unpackedArt(other.art) }
+    private fun TileDrawing.looksLike(other: TileDrawing) = (isOver() || !other.isOver()) && format == other.format &&
+        unpackedArt(art)?.undated().let { it != null && it == unpackedArt(other.art)?.undated() }
 }
+
+private fun TileArt.undated() = copy(facts = facts.map { it.copy(at = null) })
 
 private fun TileWithdrawal.standing() = if (until == null) seq else standing_seq
 

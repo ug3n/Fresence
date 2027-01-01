@@ -93,6 +93,7 @@ private class Bench(scope: TestScope, first: OwnTile, sharing: TileSharing? = nu
     val settles = mutableListOf<Duration>()
     val drawnFor = mutableMapOf<RoomId?, Map<TileSize, Scene>>()
     val namedFor = mutableMapOf<RoomId?, Long>()
+    val offered = mutableListOf<DrawnTile>()
     var answer: suspend () -> String = { "${asked.size}" }
 
     private suspend fun source(name: String): String {
@@ -127,6 +128,13 @@ private class Bench(scope: TestScope, first: OwnTile, sharing: TileSharing? = nu
         sharing,
         looks = { rows -> account.lookInputs(rows, env.clock::now) },
         elsewhere = elsewhere,
+        forRooms = object : DrawingOffers {
+            override fun offer(tile: String, drawn: DrawnTile) {
+                offered += drawn
+            }
+
+            override fun drop(tile: String) = Unit
+        },
     )
 
     init {
@@ -285,6 +293,21 @@ class TileRuntimeTest {
 
         val there = bench.env.clock.now().toLocalDateTime(TimeZone.of("Asia/Kathmandu")).hour
         assertEquals(there.toString(), bench.texts.last())
+    }
+
+    @Test
+    fun aProgramOfTheNewApiIsOfferedToRoomsAtAllSizesWithItsCanvas() = runTest {
+        TileApi.builtAs("0-dev")
+        val view = "render() { return { nodes: [canvas(0, 0, 152, 72, c => { c.fill(rect(0, 0, 4, 4), 'primary'); }, { id: 'art' })] }; } });"
+        val sizes = setOf(small, TileSize(2, 2))
+
+        val old = Bench(this, OwnTile(TileProgram(code = "tile({ name: 'T', $view"), sizes, emptySet()))
+        val new = Bench(this, OwnTile(TileProgram(code = "tile({ api: 2, name: 'T', $view"), sizes, emptySet()))
+
+        assertEquals(emptyList(), old.offered)
+        val art = new.offered.single().arts.getValue(null)
+        assertEquals(sizes, art.sizes.map { TileSize(it.cols, it.rows) }.toSet())
+        assertTrue(art.sizes.all { size -> size.scene!!.nodes.single().canvas != null })
     }
 
     @Test

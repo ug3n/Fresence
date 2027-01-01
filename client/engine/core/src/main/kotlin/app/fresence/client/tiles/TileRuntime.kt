@@ -81,6 +81,7 @@ private val FIRST_RETRY = 1.minutes
 private val LONGEST_RETRY = 1.hours
 private val MIDNIGHT_CHECK = 10.minutes
 private val LEAST_LIFE = 30.minutes
+private val LONGEST_LIFE = 48.hours
 private const val MISPLACED_LOOK = "source: a look of a built-in tile takes source({ look: ... }) and no other, and a tile of its own takes no look"
 
 internal enum class TileAttention { PRESENT, AWAY, INCOGNITO }
@@ -168,6 +169,7 @@ internal class TileRuntime(
     private val elsewhere: Flow<ReadingsByDevice> = flowOf(emptyMap()),
     private val inputStore: TileInputStore = TileInputStore(),
     private val serverNow: () -> Instant = env.clock::now,
+    private val forRooms: DrawingOffers? = null,
 ) {
     private val asked = MutableStateFlow(emptyMap<String, List<AskedInput>>())
     private val inputReadings = MutableStateFlow(emptyMap<InputKey, InputReading>())
@@ -212,6 +214,7 @@ internal class TileRuntime(
                 held.update { it - id }
                 drawings.update { all -> all.filterKeys { it.tile != id } }
                 sharing?.drop(id)
+                forRooms?.drop(id)
             }
             next.forEach { (id, tile) ->
                 val live = running[id]?.first
@@ -290,11 +293,14 @@ internal class TileRuntime(
         private var unapproved = emptyMap<String?, String>()
         private val awaited = MutableStateFlow<Map<Set<String>, TileStatus.AwaitsReading>>(emptyMap())
         private var fitting: JsonObject? = null
+        private var validUntil: Instant? = null
 
         private val texts get() = tile.map { it.program.code to it.program.source }.distinctUntilChanged()
 
         suspend fun run() = texts.collectLatest { (code, part) ->
             held.update { it - id }
+            forRooms?.drop(id)
+            validUntil = null
             stopRenewing()
             val runner = TileRunner(id, code, part, engine)
             when (val described = describe(runner)) {
@@ -650,8 +656,21 @@ internal class TileRuntime(
                 val remembered = if (declared.stateful) room.state ?: TileState() else null
                 frame.look.sizes.associateWith { size -> runner.draw(input(size, frame.look, data, inputs, now, remembered, room.people)) }
             }
-            show(frame, results, shared = share != null, life = lifeOf(declared)?.let { Life(it, renewed = frame.hasNewData(declared)) })
+            val life = lifeOf(declared)?.let { Life(it, renewed = frame.hasNewData(declared)) }
+            show(frame, results, shared = share != null, life = life)
+            offerToRooms(declared, frame, results, life)
             return results.values.any { TileResult.Failed(TileProblem.Timeout) in it.values }
+        }
+
+        private fun offerToRooms(declared: TileDeclaration, frame: Frame, results: Map<RoomTile, Map<TileSize, TileResult<TileArt>>>, life: Life?) {
+            val offers = forRooms?.takeIf { declared.readsAcrossDevices && declared.lookOf == null } ?: return
+            val arts = frame.rooms.mapValues { (_, tile) ->
+                merged(results.getValue(tile).values.map { ((it as? TileResult.Ok) ?: return).value.forFriends() })
+            }
+            val at = serverNow()
+            val until = validUntil.takeIf { life?.renewed == false } ?: (at + (life?.length ?: LONGEST_LIFE))
+            validUntil = until
+            offers.offer(id, DrawnTile(arts, at, until))
         }
 
         // Data over the bound of a shared state is not drawn; the last that fit stays.

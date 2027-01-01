@@ -51,6 +51,7 @@ internal class OwnTiles(
     private val addresses: BoundedText,
     editConfig: suspend ((Config) -> Config) -> Unit,
     rooms: TileRooms,
+    drawingRooms: DrawingRooms,
     delivered: StateFlow<RoomElements>,
     online: Flow<*>,
     private val deviceReadings: DeviceReadings,
@@ -59,6 +60,8 @@ internal class OwnTiles(
 
     private val shared =
         SharedTiles(env, rooms, serverClock::now, online, { memory.states.first()[it] }, { tile, code -> TileEngine(tile, code, atOwner = true) })
+
+    private val drawings = TileDrawings(env, drawingRooms, serverClock::now)
 
     private val attention = env.derived(present, privacy) {
         when {
@@ -112,6 +115,7 @@ internal class OwnTiles(
         elsewhere = deviceReadings.ofOthers,
         looks = { accountReadings(shown, publisher.readings, delivered).lookInputs(it, serverClock::now) },
         serverNow = serverClock::now,
+        forRooms = drawings,
     )
 
     val status: StateFlow<Map<String, TileStatus>> get() = runtime.status
@@ -164,6 +168,7 @@ internal class OwnTiles(
         env.launchOwned(jobs) { memory.warm() }
         env.launchOwned(jobs) { memory.run() }
         env.launchOwned(jobs) { shared.run() }
+        env.launchOwned(jobs) { drawings.run() }
         env.launchOwned(jobs) { friends.run() }
         env.launchOwned(jobs) { runtime.reads.collect { reads.value = it } }
         env.launchOwned(jobs) { runtime.run() }
