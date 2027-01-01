@@ -111,6 +111,13 @@ class TileCanvasTest {
     private fun tapping(tap: String) = program("return { nodes: [text('a', 10, 40, 20, { tap: $tap })] };")
 
     @Test
+    fun oneIdForTwoCanvasesFailsTheRender() = runTest {
+        val two = "return { nodes: [canvas(0, 0, 72, 72, c => {}, { id: 'art' }), canvas(80, 0, 72, 72, c => {}, { id: 'art' })] };"
+
+        assertEquals("canvas: two canvases have the id \"art\", give each its own", thrown(program(two)).message)
+    }
+
+    @Test
     fun aTapThatOpensAnythingButAWebPageOrAPhoneNumberFailsTheRender() = runTest {
         val art = art(tapping("{ open: 'https://a.example/?q=' + encodeURIComponent('é') }"))
         assertEquals("https://a.example/?q=%C3%A9", art.sizes.single().scene!!.nodes.single().tap!!.open_)

@@ -88,6 +88,7 @@ internal fun tileArt(output: String, cols: Int, rows: Int): TileResult<TileArt> 
         if (scene.allNodes().any { node -> node.text?.glyphs.orEmpty().let { it.isNotEmpty() && glyphs.none { set -> set.name == it } } }) {
             refuse("a text names a glyph set the drawing does not have")
         }
+        scene.refuseSharedCanvasId()
         facts.copy(sizes = listOf(ArtSize(cols = cols, rows = rows, scene = scene)), outlines = reader.outlines, glyphs = glyphs)
     } catch (e: CanvasRefused) {
         return refused(e.message.orEmpty())
@@ -101,6 +102,11 @@ internal fun tileArt(output: String, cols: Int, rows: Int): TileResult<TileArt> 
 }
 
 private fun refused(message: String) = TileResult.Failed(TileProblem.Thrown(message, null))
+
+private fun Scene.refuseSharedCanvasId() {
+    val ids = allNodes().filter { it.canvas != null }.map { it.id }
+    ids.firstOrNull { id -> ids.count { it == id } > 1 }?.let { refuse("two canvases have the id \"$it\", give each its own") }
+}
 
 internal fun refusedLinkMessage(address: String) = "a tap cannot open \"$address\": https: or tel:, all ASCII"
 
