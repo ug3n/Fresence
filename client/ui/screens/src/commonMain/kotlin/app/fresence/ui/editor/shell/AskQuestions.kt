@@ -11,25 +11,33 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.ui.factory.AskMiddle
 import app.fresence.ui.factory.AskState
 import app.fresence.ui.factory.QuestionReply
 import app.fresence.ui.factory.WISH_CHARS
+import app.fresence.ui.factory.starter
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.ask_decide
 import app.fresence.ui.resources.ask_own_answer
+import app.fresence.uikit.sendOnEnter
 import app.fresence.uikit.theme.sheetSurface
 import fresence.content.v1.WishAnswer
 import fresence.content.v1.WishQuestion
@@ -51,15 +59,25 @@ internal fun questionWordsTag(question: String) = "ask-words-$question"
 internal fun AskQuestions(state: AskState, asked: AskMiddle.Asked) {
     val request = asked.request
     val replies = state.replies[request.id].orEmpty()
+    val drawers by state.agents.drawers.collectAsStateWithLifecycle()
+    val focus = LocalFocusManager.current
+    val enter = {
+        if (!request.starting && state.answersAll(request.id, asked.questions)) {
+            state.answerQuestions(request.id, drawers.starter()?.id)
+        } else {
+            focus.clearFocus()
+        }
+    }
     Column(Modifier.fillMaxWidth().padding(8.dp), Arrangement.spacedBy(24.dp)) {
         for (question in asked.questions) {
-            Question(question, replies[question.id] ?: QuestionReply(), !request.starting) { state.reply(request.id, question.id, it) }
+            val reply = replies[question.id] ?: QuestionReply()
+            Question(question, reply, !request.starting, enter) { state.reply(request.id, question.id, it) }
         }
     }
 }
 
 @Composable
-private fun Question(question: WishQuestion, reply: QuestionReply, enabled: Boolean, onReply: (QuestionReply) -> Unit) {
+private fun Question(question: WishQuestion, reply: QuestionReply, enabled: Boolean, onEnter: () -> Unit, onReply: (QuestionReply) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(question.text, style = MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -74,7 +92,7 @@ private fun Question(question: WishQuestion, reply: QuestionReply, enabled: Bool
                 onReply(reply.copy(picked = if (decides) null else WishAnswer(decide = true)))
             }
         }
-        OwnAnswer(reply, enabled, questionWordsTag(question.id)) { onReply(QuestionReply(words = it.take(WISH_CHARS))) }
+        OwnAnswer(reply, enabled, questionWordsTag(question.id), onEnter) { onReply(QuestionReply(words = it.take(WISH_CHARS))) }
     }
 }
 
@@ -94,7 +112,7 @@ private fun Chip(label: String, picked: Boolean, enabled: Boolean, tag: String, 
 }
 
 @Composable
-private fun OwnAnswer(reply: QuestionReply, enabled: Boolean, tag: String, onType: (String) -> Unit) {
+private fun OwnAnswer(reply: QuestionReply, enabled: Boolean, tag: String, onEnter: () -> Unit, onType: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val hint = stringResource(Res.string.ask_own_answer)
     val answers = reply.picked == null && reply.words.isNotBlank()
@@ -103,8 +121,10 @@ private fun OwnAnswer(reply: QuestionReply, enabled: Boolean, tag: String, onTyp
         value = reply.words,
         onValueChange = onType,
         enabled = enabled,
-        modifier = Modifier.fillMaxWidth().testTag(tag).semantics { contentDescription = hint },
+        modifier = Modifier.fillMaxWidth().testTag(tag).semantics { contentDescription = hint }.sendOnEnter(onEnter),
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = ink),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+        keyboardActions = KeyboardActions(onSend = { onEnter() }),
         cursorBrush = SolidColor(colors.primary),
         maxLines = 3,
         decorationBox = { field ->

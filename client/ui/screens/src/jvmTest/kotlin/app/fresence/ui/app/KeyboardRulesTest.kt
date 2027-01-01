@@ -39,6 +39,7 @@ private val FieldsWithoutFocus = mapOf(
     "AskText" to "the card is the content of the editor, the field under it stays closed until it is clicked",
     "AddEntry" to "inline add field of an opened list, focus would raise the keyboard on every open",
     "KeyField" to "the steps of the key sheet are read first, the keyboard would cover them",
+    "OwnAnswer" to "the questions and their options are read first, the keyboard would cover them",
 )
 
 private val BareFocusRequest = Regex("""LaunchedEffect\([^)]*\)\s*\{\s*\w+\.requestFocus\(\)""")

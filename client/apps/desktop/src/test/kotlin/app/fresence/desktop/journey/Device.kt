@@ -534,6 +534,11 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
 
     fun shows(matcher: SemanticsMatcher) = count(matcher) > 0
 
+    fun pressesEnterIn(field: SemanticsMatcher) {
+        await(field.description) { count(field) == 1 }
+        window.onNode(field).performKeyInput { pressKey(Key.Enter) }
+    }
+
     fun pressesEscapeInTheDialog() = pressesEscapeIn(isDialog())
 
     fun pressesEscapeIn(layer: SemanticsMatcher) {

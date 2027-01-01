@@ -66,12 +66,12 @@ class CardQuestionsJourneyTest {
         ann.opensTheEditor()
         ann.seesThePicked("what", "cups")
         ann.decides("look")
-        ann.answers()
+        ann.answersByTypingAndEnter("from", "my own kettle")
 
         val next = UsersAgent(ann).runs(ann.seesTheAgentStartAgain(secret))
         val told = next.listsTiles(card)
         assertTrue("$WHAT Cups today" in told, told)
-        assertTrue("$FROM In their words: my kettle" in told, told)
+        assertTrue("$FROM In their words: my own kettle" in told, told)
         assertTrue("$LOOK They left it to you, decide yourself." in told, told)
         next.draws(card, "main", DRAWS)
         next.puts(card, "Tea")
@@ -132,6 +132,12 @@ private fun Device.decides(question: String) = step("presses Decide yourself at 
 
 private fun Device.writesOwnAnswer(question: String, words: String) = step("writes an own answer at $question") {
     replacesText(hasTestTag("ask-words-$question"), words)
+}
+
+private fun Device.answersByTypingAndEnter(question: String, words: String) = step("answers at $question by typing and Enter") {
+    val field = hasTestTag("ask-words-$question")
+    replacesText(field, words)
+    pressesEnterIn(field)
 }
 
 private fun Device.cannotAnswer() = step("cannot answer yet") { await("Answer that is off") { shows(Answer and isNotEnabled()) } }

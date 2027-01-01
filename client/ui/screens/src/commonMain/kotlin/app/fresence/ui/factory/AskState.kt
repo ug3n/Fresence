@@ -27,6 +27,7 @@ import app.fresence.uikit.attempt
 import fresence.content.v1.CardPlan
 import fresence.content.v1.Layout
 import fresence.content.v1.SceneDrawing
+import fresence.content.v1.WishQuestion
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -486,6 +487,8 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
     fun reply(request: String, question: String, reply: QuestionReply) {
         replies = replies + (request to replies[request].orEmpty() + (question to reply))
     }
+
+    fun answersAll(request: String, questions: List<WishQuestion>) = questions.all { replies[request]?.get(it.id)?.answer != null }
 
     fun answerQuestions(id: String, agent: String?) {
         if (id in starting.value) return

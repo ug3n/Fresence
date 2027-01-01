@@ -379,8 +379,7 @@ internal fun AskInWork(ask: EditorAsk, request: AskRequest, agent: String?, modi
     val asked = request.wish as? TileWishView.Asked
     AskRunRow(drawing?.startedAt.takeIf { asked == null }, request.wish.text, request.line(), modifier, born, rest) {
         if (asked != null) {
-            val replies = ask.state.replies[request.id].orEmpty()
-            val answered = asked.questions.all { replies[it.id]?.answer != null }
+            val answered = ask.state.answersAll(request.id, asked.questions)
             Button({ ask.state.answerQuestions(request.id, agent) }, enabled = answered && !request.starting) {
                 Text(stringResource(Res.string.ask_answer))
             }
