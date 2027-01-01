@@ -354,7 +354,7 @@ class TileBenchTest {
         val held = Workbench(this)
         val source = "source({ needs: { gpu: { shell: 'gpu' }, power: { app: 'battery' } } });"
         fun drawing(load: String) = "tile({ api: 2, sample: { gpu: { load: 1 }, power: { level: 3 } }, render({ data, inputs }) { " +
-            "const { stale, failed } = inputs.gpu; if (data.gpu?.failed || inputs.power.stale) throw new Error('old shape'); " +
+            "const { stale, failed } = inputs.gpu; if (data.gpu?.failed) throw new Error('old shape'); " +
             "return [text([$load, stale, failed?.status ?? '-'].join(' '), 16, 16, 24)]; } });"
 
         val careless = assertIs<TilePut.Added>(held.bench.put("cups", drawing("data.gpu.load"), source = source))

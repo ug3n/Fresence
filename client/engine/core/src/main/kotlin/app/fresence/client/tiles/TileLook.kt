@@ -112,10 +112,19 @@ sealed interface TileLook : TileProblem {
     /** `node` tells the row and how many there are. */
     data class RowMissing(override val node: String) : OfProgram
 
+    /** `node` stands while the value of `data.[source]`, read from [app], runs. */
+    data class Standing(override val node: String, val source: String, val app: String, val text: Boolean) : OfProgram
+
+    data class Moments(val wrong: MomentFault) : OfProgram {
+        override val node get() = "moments ${wrong.name}"
+    }
+
     data class ReadHere(override val node: String, val reading: String, val ofOtherDevices: Boolean = false) : OfProgram {
         override val fault get() = false
     }
 }
+
+enum class MomentFault { PAST, OUT_OF_ORDER, NOT_FINITE }
 
 /** A text that reads except where it leaves the form under it by one side. */
 data class OffGround(val words: String, val side: String)
@@ -189,6 +198,20 @@ private fun TileLook.OfProgram.programLine(): String = when (this) {
     is TileLook.RowMissing -> "$node is not drawn: its value changes and the drawing does not, show every row the user chose"
     is TileLook.ReadHere -> "the shell line runs `$node`, `source(${source()})` already reads $reading " +
         "of ${if (ofOtherDevices) "the user's devices" else "this device"} with no line to approve"
+
+    is TileLook.Standing -> "`$node` stands while `data.$source` runs, move it with ${mover()}"
+
+    is TileLook.Moments -> when (wrong) {
+        MomentFault.PAST -> "moments(t) gives a time that has passed, give only later ones"
+        MomentFault.OUT_OF_ORDER -> "moments(t) is out of order, sort the times"
+        MomentFault.NOT_FINITE -> "moments(t) gives a value that is not a finite time in ms"
+    }
+}
+
+private fun TileLook.Standing.mover(): String = when {
+    app == "game" -> "`elapsed(data.$source)`"
+    text -> "`since(data.$source.positionAt - data.$source.position)`"
+    else -> "`progress(data.$source)`"
 }
 
 private fun TileLook.ReadHere.source(): String {

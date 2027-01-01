@@ -574,9 +574,11 @@ function __view({ cols, rows, data, knobs, now, nextDay, zone = 0, memory, tone 
 const __TILE_MOMENTS_MAX = 96;
 
 function __moments(input) {
-  const view = __view(JSON.parse(input));
+  const request = JSON.parse(input);
+  const view = __view(request);
   if (__def.api === undefined || !__def.moments) return "[]";
   const times = __def.moments(view);
+  if (Array.isArray(times) && request.raw) return JSON.stringify(times);
   if (!Array.isArray(times) || !times.every(Number.isFinite)) throw new Error("moments: not a list of times in ms");
   const ahead = times.map(Math.round).filter(at => at > view.now).sort((a, b) => a - b);
   return JSON.stringify(ahead.slice(0, __TILE_MOMENTS_MAX));

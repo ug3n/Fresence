@@ -75,6 +75,12 @@ internal fun TileDeclaration.inputsReadAt(now: Long, data: JsonObject?): JsonObj
     return inputStates(JsonObject((outsideNeeds intersect (data?.keys ?: keys)).associateWith { fresh }))
 }
 
+/** The state of an app reading no device has sent for longer than its validity. */
+internal fun oldReading(now: Instant): JsonObject = buildJsonObject {
+    put("at", (now - LEAST_VALIDITY * 2).toEpochMilliseconds())
+    put("stale", true)
+}
+
 /** The state of an address or a line past its validity that does not answer any more. */
 internal fun oldInput(now: Instant): JsonObject = buildJsonObject {
     val since = (now - LEAST_VALIDITY).toEpochMilliseconds()

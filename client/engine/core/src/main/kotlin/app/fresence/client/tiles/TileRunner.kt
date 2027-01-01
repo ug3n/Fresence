@@ -17,9 +17,11 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.put
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -288,6 +290,18 @@ class TileRunner(
     /** When the drawing of [input] changes with no new data, after its `now`, in order; none for a program with no `api`. */
     suspend fun moments(input: TileInput): TileResult<List<Long>> = decoded(run(input.now, "moments", renderInput(input)))
 
+    /** The moments as the program gave them, null for one that is not a finite number. */
+    internal suspend fun namedMoments(input: TileInput): TileResult<List<Long?>> {
+        val request = renderInput(input) { put("raw", true) }
+        return when (val output = decoded<JsonArray>(run(input.now, "moments", request))) {
+            is TileResult.Failed -> output
+            is TileResult.Ok -> TileResult.Ok(output.value.map { (it as? JsonPrimitive)?.takeUnless { time -> time.isString }?.doubleOrNull?.toLong() })
+        }
+    }
+
+    /** What `render` of [input] printed. */
+    internal suspend fun printed(input: TileInput): TileResult<JsonObject> = decoded(run(input.now, "render", renderInput(input)))
+
     /** Whether a render of the sample asks for `tones`. */
     suspend fun toned(now: Long): TileResult<Boolean> {
         val request = buildJsonObject {
@@ -337,7 +351,8 @@ internal inline fun <reified T> decoded(output: TileResult<String>): TileResult<
     }
 }
 
-internal fun renderInput(input: TileInput) = buildJsonObject {
+internal fun renderInput(input: TileInput, more: JsonObjectBuilder.() -> Unit = {}) = buildJsonObject {
+    more()
     put("cols", input.cols)
     put("rows", input.rows)
     input.data?.let { put("data", it) }

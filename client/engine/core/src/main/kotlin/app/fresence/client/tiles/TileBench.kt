@@ -3,6 +3,7 @@ package app.fresence.client.tiles
 import app.fresence.client.crypto.SecureRandomSource
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.catchNonCancel
+import app.fresence.client.tiles.check.TileAhead
 import app.fresence.model.AccountContent
 import app.fresence.model.ClientError
 import app.fresence.model.READ_BY
@@ -675,16 +676,30 @@ class TileBench(
 
     private suspend fun sampleOf(runner: TileRunner, now: Long): Map<String, JsonElement> = (runner.sample(now) as? TileResult.Ok)?.value.orEmpty()
 
-    /** Draws the tile with each input that may be missing gone, for the programs that do not expect it. */
+    /** Draws the tile with each input that may be missing gone or old, for the programs that do not expect it. */
     private suspend fun drawGaps(drawings: Drawings, declared: TileDeclaration, now: Long) {
         val sample = JsonObject(sampleOf(drawings.runner, now))
         for ((name, need) in declared.needs) {
-            if (need.app != null && !need.optional) continue
-            val gap = declared.withoutInput(sample, name)
-            places("without $name", drawings.sizes).forEach { drawings.draw(it, data = gap) }
-            if (need.app != null || !declared.readsAcrossDevices || declared.isShared()) continue
-            val old = JsonObject(declared.inputsReadAt(now, sample) + (name to oldInput(Instant.fromEpochMilliseconds(now))))
+            if (need.app == null || need.optional) {
+                val gap = declared.withoutInput(sample, name)
+                places("without $name", drawings.sizes).forEach { drawings.draw(it, data = gap) }
+            }
+            if (!declared.readsAcrossDevices || declared.isShared()) continue
+            val at = Instant.fromEpochMilliseconds(now)
+            val aged = if (need.app == null) oldInput(at) else oldReading(at)
+            val old = JsonObject(declared.inputsReadAt(now, sample) + (name to aged))
             places("$name is old", drawings.sizes).forEach { drawings.draw(it, data = sample, inputs = old) }
+        }
+    }
+
+    private suspend fun checkAhead(drawings: Drawings, declared: TileDeclaration, states: Map<String, JsonObject>, now: Long) {
+        val sample = sampleOf(drawings.runner, now).takeIf { it.isNotEmpty() }?.let(::JsonObject)
+        val ahead = TileAhead(drawings.runner, declared, now) { problem, place -> drawings.found.add(problem, place) }
+        for (state in listOf(null) + states.keys) {
+            for (size in drawings.sizes) {
+                if (drawings.givenUp) return
+                ahead.check(TilePlace(size, living = false, state), state?.let(states::get) ?: sample)
+            }
         }
     }
 
@@ -804,6 +819,7 @@ class TileBench(
             }
         }
         drawGaps(drawings, declared, now)
+        checkAhead(drawings, declared, states, now)
         (runner.fixedHosts(declared, now) as? TileResult.Failed)?.let { drawings.found.add(it.problem) }
         samples?.drawRows(drawings, declared.own, now)
         drawings.weigh()
