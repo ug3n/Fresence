@@ -450,6 +450,11 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
         window.onNode(field).performTextReplacement(text)
     }
 
+    fun submitsText(field: SemanticsMatcher, text: String) {
+        replacesText(field, text)
+        window.onNode(field).performImeAction()
+    }
+
     fun type(text: String) {
         awaitSettled("text field", hasSetTextAction())
         window.onNode(hasSetTextAction()).performTextReplacement(text)
