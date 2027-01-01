@@ -469,7 +469,7 @@ class Publisher internal constructor(
         val ready = view.ready ?: return emptyMap()
         if (view.incognito) return emptyMap()
         return (memberRooms(view.rooms, ready) - view.hidden).associateWith { room ->
-            Elements.tilePlacements(ready.content, cardFor(ready.content, room), ready.device)
+            Elements.scenePlacements(ready.content, cardFor(ready.content, room), ready.device)
         }
     }
 

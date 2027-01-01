@@ -56,7 +56,7 @@ val Widget.kind: WidgetKind
         air != null -> WidgetKind.AIR
         flight != null -> WidgetKind.FLIGHT
         season != null -> WidgetKind.SEASON
-        scene != null -> WidgetKind.SCENE
+        scene != null || program != null -> WidgetKind.SCENE
         else -> WidgetKind.UNKNOWN
     }
 

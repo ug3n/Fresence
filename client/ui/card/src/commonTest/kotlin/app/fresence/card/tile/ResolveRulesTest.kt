@@ -26,6 +26,7 @@ import fresence.content.v1.MediaTile
 import fresence.content.v1.Photo
 import fresence.content.v1.PhotosTile
 import fresence.content.v1.Place
+import fresence.content.v1.ProgramTile
 import fresence.content.v1.TimeMode
 import fresence.content.v1.WeatherTile
 import fresence.content.v1.Widget
@@ -218,6 +219,11 @@ class ResolveRulesTest {
             assertTrue(shape.forms.isNotEmpty(), "$shape")
             assertTrue(offered.containsAll(shape.forms), "$shape")
         }
+    }
+
+    @Test
+    fun aProgramWidgetIsDrawnAsATileOfItsOwnerAndNotAsAnUnknownKind() {
+        assertEquals(WidgetKind.SCENE, Widget(program = ProgramTile(tile = "water")).kind)
     }
 
     @Test

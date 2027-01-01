@@ -77,6 +77,7 @@ import app.fresence.model.ResolvedElement
 import app.fresence.model.WidgetState
 import app.fresence.model.WidgetView
 import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.programTile
 import app.fresence.uikit.FrameCount
 import app.fresence.uikit.MarkFrames
 import app.fresence.uikit.Symbol
@@ -425,7 +426,7 @@ fun CanvasTile(picture: CanvasPicture, name: String, modifier: Modifier = Modifi
 @Composable
 internal fun DrawnScene(widget: FreshWidget, scene: PlayedScene) {
     val type = stringResource(WidgetKind.SCENE.label)
-    val name = widget.label.ifBlank { widget.scene?.ref?.element?.removePrefix("tile_").orEmpty() }.ifBlank { type }
+    val name = widget.label.ifBlank { widget.programTile.orEmpty() }.ifBlank { type }
     SceneWidget(widget, scene) { CanvasTile(it, name, Modifier.fillMaxSize()) }
 }
 

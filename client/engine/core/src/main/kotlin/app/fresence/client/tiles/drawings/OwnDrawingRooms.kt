@@ -54,7 +54,7 @@ private fun LoggedObject.hideOf(incognito: Incognito?, now: Instant): TileHide? 
 
 private fun Card.shows(tile: String) = layout?.row.orEmpty().plus(layout?.detail.orEmpty()).any { it.names(tile) }
 
-private fun Widget.names(tile: String) = programTile == tile || program?.tile == tile
+private fun Widget.names(tile: String) = programTile == tile
 
 internal fun heldDrawings(writes: List<Pair<ByteString, Content>>): Map<String, List<HeldDrawing>> = writes
     .mapNotNull { (device, content) -> content.drawnTile()?.let { Triple(it, device, content) } }

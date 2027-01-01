@@ -11,6 +11,7 @@ import fresence.content.v1.Card
 import fresence.content.v1.Device
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
+import fresence.content.v1.ProgramTile
 import fresence.content.v1.SavedCard
 import fresence.content.v1.SceneTile
 import fresence.content.v1.TextTile
@@ -242,6 +243,17 @@ class SavedCardsTest {
         val since = TileState(acted_at = (now + 1.minutes).toWire())
         val again = brought.content.copy(tile_states = brought.content.tile_states + (copy to since)).bringing("tokyo", room, null, kept, now)
         assertEquals(since, again.content.tile_states.getValue(copy))
+    }
+
+    @Test
+    fun aProgramWidgetThatComesInAsACopyNamesTheCopy() {
+        val shown = Layout(detail = listOf(Widget(id = "w", label = "Tower", program = ProgramTile(tile = "tower"))))
+        val saved = corrected.copy(layout = shown)
+        val brought = account(shown, mapOf("tower" to tower), "tokyo" to saved).bringing("tokyo", room, null, kept, now)
+        val copy = (brought.content.tiles.keys - "tower").single()
+
+        assertEquals(listOf(Widget(id = "w", label = "Tower", program = ProgramTile(tile = copy))), brought.layout.detail)
+        assertEquals(setOf(copy), brought.layout.customTiles)
     }
 
     @Test

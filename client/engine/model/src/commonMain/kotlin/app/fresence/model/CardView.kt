@@ -6,6 +6,7 @@ import app.fresence.model.scene.isOfText
 import app.fresence.model.scene.lookRefs
 import app.fresence.model.scene.lookScene
 import app.fresence.model.scene.lookScenes
+import app.fresence.model.scene.programRef
 import fresence.content.v1.BatteryTile
 import fresence.content.v1.Card
 import fresence.content.v1.Device
@@ -221,7 +222,7 @@ private class Resolver(
         var unknownBody = false
         val found = LinkedHashMap<String, ResolvedElement>()
         for (ref in refs) {
-            when (val pick = pick(ref, keepOld = widget.scene != null)) {
+            when (val pick = pick(ref, keepOld = widget.scene != null || widget.program != null)) {
                 is Pick.Hidden -> hidden = hidden ?: pick.why
                 is Pick.Found -> when {
                     !pick.element.element.hasBody() -> unknownBody = true
@@ -379,7 +380,7 @@ private fun refsOf(widget: Widget): List<ElementRef>? {
         widget.clock != null -> listOfNotNull(widget.clock.ref)
         widget.air != null -> listOfNotNull(widget.air.ref)
         widget.flight != null -> listOfNotNull(widget.flight.ref)
-        widget.scene != null -> listOfNotNull(widget.scene.ref)
+        widget.scene != null || widget.program != null -> listOfNotNull(widget.programRef)
         widget.photos != null || widget.image != null || widget.text != null || widget.season != null -> emptyList()
         else -> null
     }

@@ -46,11 +46,8 @@ internal fun AccountContent.awaitedDrawings(here: ByteString, shown: Map<RoomId,
         .toMap()
 }
 
-private fun Layout.namedTiles(): List<Pair<String, ByteString>> = (row + detail + off_card.take(OFF_CARD_TILES_MAX)).flatMap { widget ->
-    listOfNotNull(
-        widget.programRef?.takeIf { it.element.startsWith(TILE_PREFIX) }?.let { it.element.removePrefix(TILE_PREFIX) to it.device },
-        widget.program?.let { it.tile to ByteString.EMPTY },
-    )
+private fun Layout.namedTiles(): List<Pair<String, ByteString>> = (row + detail + off_card.take(OFF_CARD_TILES_MAX)).mapNotNull { widget ->
+    widget.programRef?.takeIf { it.element.startsWith(TILE_PREFIX) }?.let { it.element.removePrefix(TILE_PREFIX) to it.device }
 }
 
 /** The rooms of the account over what delivery holds of them. */

@@ -37,7 +37,7 @@ import kotlin.time.Instant
 import com.squareup.wire.Duration as WireDuration
 import com.squareup.wire.Instant as WireInstant
 
-val Widget.hasLook: Boolean get() = scene?.ref == null && drawn?.ref != null
+val Widget.hasLook: Boolean get() = scene?.ref == null && program == null && drawn?.ref != null
 
 /** The tile's own label and colour. */
 data class TileDress(val label: String = "", val color: Color = Color.COLOR_UNSPECIFIED) {

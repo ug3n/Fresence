@@ -3,8 +3,10 @@ package app.fresence.model.scene
 import app.fresence.model.toInstant
 import com.squareup.wire.Instant
 import com.squareup.wire.durationOfSeconds
+import fresence.content.v1.Card
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
+import fresence.content.v1.ProgramTile
 import fresence.content.v1.Scene
 import fresence.content.v1.SceneDrawing
 import fresence.content.v1.SceneSizes
@@ -17,12 +19,20 @@ const val TILE_PREFIX = "tile_"
 const val TILE_TEXT_MARGIN = 4f
 
 /** The element of the program that draws the widget: an own tile's, or that of the look over a built-in one. */
-val Widget.programRef: ElementRef? get() = scene?.ref ?: drawn?.ref
+val Widget.programRef: ElementRef? get() = scene?.ref ?: program?.ref ?: drawn?.ref
 
 val Widget.programTile: String? get() = programRef?.element?.takeIf { it.startsWith(TILE_PREFIX) }?.removePrefix(TILE_PREFIX)
 
+fun Card.programTiles(): Set<String> = layout?.let { it.row + it.detail }.orEmpty().mapNotNullTo(HashSet()) { it.program?.tile }
+
+private val ProgramTile.ref: ElementRef get() = ElementRef(element = TILE_PREFIX + tile)
+
+/** Takes the tile of the changed ref and drops its device: any device of the owner draws a [ProgramTile]. */
+internal fun ProgramTile.withRef(change: (ElementRef) -> ElementRef): ProgramTile = copy(tile = change(ref).element.removePrefix(TILE_PREFIX))
+
 fun Widget.withProgramRef(change: (ElementRef) -> ElementRef): Widget = when {
     scene?.ref != null -> copy(scene = scene.copy(ref = change(scene.ref)))
+    program != null -> copy(program = program.withRef(change))
     drawn?.ref != null -> copy(drawn = drawn.copy(ref = change(drawn.ref)))
     else -> this
 }

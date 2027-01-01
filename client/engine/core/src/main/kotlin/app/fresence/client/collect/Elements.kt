@@ -14,6 +14,7 @@ import app.fresence.model.scene.hasLook
 import app.fresence.model.scene.lookRefs
 import app.fresence.model.scene.programRef
 import app.fresence.model.scene.programTile
+import app.fresence.model.scene.programTiles
 import fresence.content.v1.Card
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
@@ -69,6 +70,10 @@ object Elements {
     /** The programs of the account on this card, by tile. */
     fun tilePlacements(content: AccountContent, card: Card, device: DeviceId): Map<String, Set<Placement>> =
         placements(card, device).filterKeys { it.startsWith(TILE_PREFIX) }.mapKeys { it.key.removePrefix(TILE_PREFIX) }.filterKeys { it in content.tiles }
+
+    /** Those of [tilePlacements] that reach a room as a scene; a program widget is shown from its drawing. */
+    fun scenePlacements(content: AccountContent, card: Card, device: DeviceId): Map<String, Set<Placement>> =
+        tilePlacements(content, card, device) - card.programTiles()
 
     /** On every card, by tile. A look is drawn for the first placement: the main card goes before those of the rooms. */
     fun tilePlacements(content: AccountContent, device: DeviceId): Map<String, List<Placement>> = cards(content)
