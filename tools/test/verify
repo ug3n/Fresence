@@ -121,7 +121,7 @@ phase() {
 }
 FULL_SET=(:model:jvmTest :core:test :demo:jvmTest :design:jvmTest :media:jvmTest :card:jvmTest :screens:jvmTest :androidApp:testDebugUnitTest
   :desktopApp:test :desktopRender:compileKotlin :webDemo:compileKotlinWasmJs detekt :architecture:test)
-NIGHTLY_SET=(-PnightlyTests=only -PchaosSeeds=50 -PtestCaseTimeoutSeconds=1500 :core:test :screens:jvmTest :card:jvmTest :desktopApp:verifyRoborazziJvm :desktopApp:snapshotStability :androidApp:assembleDebug :androidApp:assembleDev :androidApp:assembleGithubRelease :androidApp:lintVitalGithubRelease :androidApp:verifyDistribution
+NIGHTLY_SET=(-PnightlyTests=only -PchaosSeeds=50 -PtestCaseTimeoutSeconds=1500 :core:test :screens:jvmTest :card:jvmTest :desktopApp:verifyRoborazziJvm :desktopApp:snapshotStability :androidApp:assembleDebug :androidApp:assembleDev :androidApp:assembleGithubRelease :androidApp:lintVitalGithubRelease :androidApp:verifyGithubReleaseManifest :androidApp:verifyGithubReleaseNativeAbis
   :design:lintAndroidMain :media:lintAndroidMain :card:lintAndroidMain :screens:lintAndroidMain ktlintCheck)
 
 args=("$@")
