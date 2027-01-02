@@ -15,110 +15,36 @@ env:
   GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=7 -Dorg.gradle.internal.repository.initial.backoff=1000
 
 jobs:
-  server-checks:
+  tested:
     if: github.repository == 'ug3n/Fresence' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
-        with:
-          go-version-file: go.mod
-          cache: false
-
-      - run: go vet ./server/...
-
-      - run: go test ./server/...
-
-  windows-checks:
-    if: github.repository == 'ug3n/Fresence' && startsWith(github.ref, 'refs/tags/v')
-    runs-on: windows-latest
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
-        with:
-          go-version-file: go.mod
-          cache: false
-
-      - run: go vet ./cli/... ./protocol/...
-
-      - name: Test all but the platform-independent schema package, which compiles buf from source
-        run: go list ./cli/... ./protocol/... | grep -v '/protocol/go/proto$' | xargs go test
-
-  app-checks:
-    name: app-checks (${{ matrix.name }})
-    if: github.repository == 'ug3n/Fresence' && startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: core
-            tasks: ":core:test"
-          - name: screens 1/3
-            tasks: ":screens:jvmTest -PtestShard=1/3"
-          - name: screens 2/3
-            tasks: ":screens:jvmTest -PtestShard=2/3"
-          - name: screens 3/3
-            tasks: ":screens:jvmTest -PtestShard=3/3"
-          - name: apps and lint
-            tasks: >-
-              :model:jvmTest :androidApp:testDebugUnitTest :desktopApp:test
-              :androidApp:lintVitalGithubRelease :androidApp:lintVitalPlayRelease :screens:lintAndroidMain
-              :webDemo:compileKotlinWasmJs
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
-        with:
-          distribution: temurin
-          java-version: "25"
-
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
-        with:
-          go-version-file: go.mod
-          cache: false
-
-      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
-        with:
-          cache-read-only: true
-
-      - name: Install Android SDK components
+      - name: Wait for the release-gate of public-ci on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$sdkmanager" --licenses >/dev/null
-          "$sdkmanager" "platforms;android-37.0" "build-tools;36.1.0"
-
-      - name: Install D-Bus, a Secret Service for the Go cross test and mingw-w64 for the Windows natives
-        run: sudo apt-get update && sudo apt-get install -y dbus gnome-keyring gcc-mingw-w64-x86-64
-
-      - name: Install the pinned Rust toolchain with the Windows target
-        working-directory: client/engine/core/native
-        run: |
-          rustup toolchain install
-          rustup target add x86_64-pc-windows-gnu
-
-      - working-directory: client
-        run: ./gradlew ${{ matrix.tasks }} -PnightlyTests=skip
-
-      - name: Keep the test reports of a red run
-        if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: test-reports-${{ strategy.job-index }}
-          path: unsynced/app/build/*/test-results/**/*.xml
-          if-no-files-found: ignore
-          retention-days: 7
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/public-ci.yml/runs?event=push&head_sha=$GITHUB_SHA"
+          for attempt in $(seq 170); do
+            run=$(gh api "$runs" -q '.workflow_runs[0].id // empty' || true)
+            if [ -n "$run" ]; then
+              gate=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" \
+                -q '.jobs[] | select(.name == "release-gate") | .conclusion // empty' || true)
+              case "$gate" in
+                success) exit 0 ;;
+                ?*) echo "error: release-gate of run $run is $gate: rerun its failed jobs, then the failed jobs of this run" >&2; exit 1 ;;
+              esac
+            elif [ "$attempt" -ge 10 ]; then
+              echo "error: no public-ci run on $GITHUB_SHA: push the commit to master as its last commit, then rerun this job" >&2
+              exit 1
+            fi
+            sleep 30
+          done
+          echo "error: release-gate did not finish in 85 minutes" >&2
+          exit 1
 
   natives:
     if: github.repository == 'ug3n/Fresence' && startsWith(github.ref, 'refs/tags/v')
@@ -332,8 +258,10 @@ jobs:
           client/release/reproducible/toolchain.sh "$RUNNER_TEMP/jdk" "$ANDROID_HOME"
           echo "JDK_DIR=$RUNNER_TEMP/jdk" >> "$GITHUB_ENV"
 
-      - name: Build the unsigned release APK and check the Play variant
-        run: client/release/reproducible/apk.sh natives "${TAG#v}" :androidApp:verifyDistribution
+      - name: Build and check the unsigned release APK
+        run: >-
+          client/release/reproducible/apk.sh natives "${TAG#v}"
+          :androidApp:verifyGithubReleaseManifest :androidApp:verifyGithubReleaseNativeAbis
         env:
           FRESENCE_FIREBASE_APP_ID: ${{ vars.FRESENCE_FIREBASE_APP_ID }}
           FRESENCE_FIREBASE_PROJECT_ID: ${{ vars.FRESENCE_FIREBASE_PROJECT_ID }}
@@ -357,7 +285,7 @@ jobs:
 
   checksums:
     if: github.repository == 'ug3n/Fresence' && startsWith(github.ref, 'refs/tags/v')
-    needs: [server-checks, windows-checks, app-checks, build-linux, desktop-linux, build-windows, android]
+    needs: [tested, build-linux, desktop-linux, build-windows, android]
     runs-on: ubuntu-24.04
     environment: release
     permissions:

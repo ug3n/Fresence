@@ -171,7 +171,8 @@ def read_rows(path):
 
 
 def read_weights(path):
-    return read_rows(path)
+    """class -> seconds, empty when there is no file: every class is then dealt by the hash of its name."""
+    return read_rows(path) if Path(path).exists() else {}
 
 
 def read_methods(path):

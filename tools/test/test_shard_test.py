@@ -610,6 +610,13 @@ class CliTest(unittest.TestCase):
                 picked += out
             self.assertEqual(sorted(picked), ["a.A", "a.B", "a.C", "a.D"])
 
+    def test_a_module_without_a_weights_file_is_sharded_by_the_class_names(self):
+        classes = [f"a.K{i}" for i in range(20)]
+        shards = [subprocess.run([sys.executable, "-I", SCRIPT, "assign", "/nonexistent/test-weights.tsv", f"{i}/4"], input="\n".join(classes),
+                                 capture_output=True, text=True, check=True).stdout.split() for i in range(1, 5)]
+        self.assertEqual(sorted(sum(shards, [])), sorted(classes))
+        self.assertTrue(all(shards))
+
     def test_a_bad_shard_exits_with_an_error(self):
         result = subprocess.run([sys.executable, "-I", SCRIPT, "assign", "/nonexistent", "5/3"], input="", capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
