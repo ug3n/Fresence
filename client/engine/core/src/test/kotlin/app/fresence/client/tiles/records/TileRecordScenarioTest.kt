@@ -34,12 +34,12 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toKotlinInstant
 
 private const val WATER = "water"
 private val zone = TimeZone.of("Europe/Berlin")
+private val OWNERS_WRITE_ALONE = 1.hours
 
 private fun ml(amount: Int) = mapOf("ml" to FieldValue(number = amount.toDouble()))
 
@@ -73,7 +73,7 @@ private suspend fun TestDevice.awaitRecordObjects(count: Int) {
     val store = core.contentStore
     store.changed.onSubscription { emit(group) }
         .map { store.all(group).count { written -> written.content.tile_records != null } }
-        .awaitWhere(3.minutes, "$name holds $count record objects", { it.toString() }) { it == count }
+        .awaitWhere(60.seconds, "$name holds $count record objects", { it.toString() }) { it == count }
 }
 
 private suspend fun TestDevice.rename(name: String) = editAccount(null) { it.copy(main_card = (it.main_card ?: Card()).copy(name = name)) }
@@ -241,8 +241,8 @@ class TileRecordScenarioTest {
 
     @Test
     fun aDeviceAddedInTheSecondYearLeavesRoomForACardEditAndIncognito() = scenario {
-        val (phone, tablet) = pair()
-        val laptop = harness.device("laptop")
+        val (phone, tablet) = pair(phoneWait = OWNERS_WRITE_ALONE, tabletWait = OWNERS_WRITE_ALONE)
+        val laptop = harness.device("laptop", recordCopyWait = OWNERS_WRITE_ALONE)
         laptop.joinAccountOf(phone)
         val devices = listOf(phone, tablet, laptop)
         val objectsADevice = 12 * (1 + 12)
@@ -252,7 +252,7 @@ class TileRecordScenarioTest {
         }
         devices.forEach { it.awaitRecordObjects(devices.size * objectsADevice) }
 
-        val next = harness.device("next")
+        val next = harness.device("next", recordCopyWait = OWNERS_WRITE_ALONE)
         next.joinAccountOf(tablet)
         next.awaitRecordObjects(devices.size * objectsADevice)
         next.rename("Anna")
@@ -280,8 +280,8 @@ class TileRecordScenarioTest {
         next.awaitAmounts(50, 300)
     }
 
-    private suspend fun pair(tabletWait: Duration = 100.milliseconds): Pair<TestDevice, TestDevice> {
-        val phone = harness.device("phone").also { it.createAccount("Ann") }
+    private suspend fun pair(tabletWait: Duration = 100.milliseconds, phoneWait: Duration = 100.milliseconds): Pair<TestDevice, TestDevice> {
+        val phone = harness.device("phone", recordCopyWait = phoneWait).also { it.createAccount("Ann") }
         val tablet = harness.device("tablet", recordCopyWait = tabletWait)
         tablet.joinAccountOf(phone)
         tablet.awaitModel(30.seconds) { it.me?.content?.main_card?.name == "Ann" }
