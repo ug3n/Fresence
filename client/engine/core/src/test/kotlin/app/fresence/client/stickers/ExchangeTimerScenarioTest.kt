@@ -5,6 +5,7 @@ import app.fresence.client.NextHarness
 import app.fresence.client.TestDevice
 import app.fresence.client.TestPace
 import app.fresence.client.awaitModel
+import app.fresence.client.media.FrozenLog
 import app.fresence.client.media.HeldNotices
 import app.fresence.client.media.OTHER_STICKER_ID
 import app.fresence.client.media.STICKER_ID
@@ -93,18 +94,22 @@ class ExchangeTimerScenarioTest {
     @Test
     fun aPhoneThatMissedTheAnswerOfAnotherDeviceDoesNotPeelIt() = scenario {
         val notices = HeldNotices()
+        val log = FrozenLog()
         val ann = person("Ann")
-        val phone = person("Bob", AT_ONCE, notices = notices)
+        val phone = person("Bob", AT_ONCE, notices = notices, log = log)
         val other = harness.device("Bob's other").also { it.joinAccountOf(phone) }
         val room = ann.shared(phone)
         ann.asks(phone, room)
         val note = phone.awaitEntry(room) { it.content.note != null }
         other.awaitEntry(room) { it.content.note != null }
         notices.held.value = true
+        log.freeze(room, room.head())
         other.answers(room, note)
         ann.awaitEntry(room) { it.content.answer != null }
+        phone.core.rooms.catchUp(listOf(room.bytes))
         assertTrue(phone.model.value.feed[room].orEmpty().none { it.content.answer != null })
 
+        log.thaw()
         phone.looks(room, phone, note)
 
         phone.awaitEntry(room) { it.content.answer != null }
@@ -208,11 +213,13 @@ class ExchangeTimerScenarioTest {
         life: ClosedRange<Duration> = CoreGraph().exchangeLifeOnceSeen,
         calls: MediaCalls = MediaCalls(),
         notices: HeldNotices = HeldNotices(),
+        log: FrozenLog = FrozenLog(),
     ): TestDevice = harness.device(
         name,
         wrapMediaHttp = calls::wrap,
         wrapMediaService = calls::wrap,
         wrapStream = notices::wrap,
+        wrapRoomService = log::wrap,
         exchangeLifeOnceSeen = life,
     ).also { it.createAccount(name) }
 

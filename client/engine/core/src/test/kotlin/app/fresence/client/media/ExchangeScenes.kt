@@ -27,6 +27,9 @@ import fresence.local.v1.Outbox
 import fresence.media.v1.DeleteMediaRequest
 import fresence.media.v1.DeleteMediaResponse
 import fresence.media.v1.MediaServiceClient
+import fresence.rooms.v1.GetLogRequest
+import fresence.rooms.v1.GetLogResponse
+import fresence.rooms.v1.RoomServiceClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.channels.SendChannel
@@ -154,6 +157,34 @@ internal class ForgettingServer(private val harness: NextHarness) {
         }
         answer
     }.build()
+}
+
+// A held notice does not keep an entry from a device: a read begun earlier may reach the server after the entry landed.
+internal class FrozenLog {
+    private class Frozen(val room: RoomId, val head: Long)
+
+    private val frozen = MutableStateFlow<Frozen?>(null)
+
+    fun freeze(room: RoomId, head: Long) {
+        frozen.value = Frozen(room, head)
+    }
+
+    fun thaw() {
+        frozen.value = null
+    }
+
+    fun wrap(real: RoomServiceClient): RoomServiceClient = object : RoomServiceClient by real {
+        override fun GetLog(): GrpcCall<GetLogRequest, GetLogResponse> {
+            val call = real.GetLog()
+            return object : GrpcCall<GetLogRequest, GetLogResponse> by call {
+                override suspend fun execute(request: GetLogRequest): GetLogResponse {
+                    val page = call.execute(request)
+                    val head = frozen.value?.takeIf { it.room.bytes == request.group_id }?.head ?: return page
+                    return page.copy(entries = page.entries.filter { it.seq <= head }, head_seq = minOf(page.head_seq, head))
+                }
+            }
+        }
+    }
 }
 
 internal class HeldNotices {
