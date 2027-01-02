@@ -391,6 +391,9 @@ if [[ -z "$at" && -z "$on" ]] && proto_base="$(git merge-base master HEAD 2>/dev
   ! git diff --quiet "$proto_base" HEAD -- protocol/protobuf/proto; then
   "$ROOT/tools/test/proto-breaking.sh" "$proto_base" || exit 1
 fi
+if [[ -n "${proto_base:-}" ]] && ! git diff --quiet "$proto_base" HEAD -- protocol/protobuf protocol/go/gen; then
+  "$ROOT/tools/test/proto-generated.sh" HEAD || exit 1
+fi
 [[ -n "$at" || -n "$on" || -n "${FRESENCE_BUILD_PARENT:-}" ]] ||
   python3 -I "$ROOT/tools/test/verify_stamps.py" master "$MAIN" >&2 || true
 

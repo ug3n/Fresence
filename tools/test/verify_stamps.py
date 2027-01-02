@@ -980,7 +980,7 @@ def first_failure(log_text):
     if failed:
         return failed[0]
     lines = log_text.splitlines()
-    named = next((line for line in lines if line.startswith(("slow_test_ratchet_red ", "proto-breaking: "))), "")
+    named = next((line for line in lines if line.startswith(("slow_test_ratchet_red ", "proto-breaking: ", "proto-generated: "))), "")
     if named:
         return named
     # A reused verdict leaves only its digest: "failed: <tasks>" and one "Class > method: message" line per failure.

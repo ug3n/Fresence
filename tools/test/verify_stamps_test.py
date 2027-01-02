@@ -1267,6 +1267,11 @@ class SubmitTest(unittest.TestCase):
         result, _ = self.result(f"{line}\n", 1)
         self.assertEqual(result["first_failure"], line)
 
+    def test_stale_generated_code_is_named_in_the_verdict(self):
+        line = "proto-generated: protocol/go/gen is not what its .proto files generate"
+        result, _ = self.result(f"{line}\n", 1)
+        self.assertEqual(result["first_failure"], line)
+
     def test_a_red_ratchet_names_the_rule_in_the_verdict(self):
         line = "slow_test_ratchet_red subject=client/ui/screens old=108 new=109 rule=compose_class_count_grew"
         result, _ = self.result(f"{line}\ndev/verify: failed\n", 1)

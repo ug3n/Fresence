@@ -71,7 +71,7 @@ type EventAppended struct {
 	Seq              uint64                 `protobuf:"varint,2,opt,name=seq,proto3" json:"seq,omitempty"`
 	SenderDevice     []byte                 `protobuf:"bytes,3,opt,name=sender_device,json=senderDevice,proto3" json:"sender_device,omitempty"`
 	WelcomedAccounts [][]byte               `protobuf:"bytes,4,rep,name=welcomed_accounts,json=welcomedAccounts,proto3" json:"welcomed_accounts,omitempty"`
-	Quiet            bool                   `protobuf:"varint,5,opt,name=quiet,proto3" json:"quiet,omitempty"` // the entry wakes no device
+	Quiet            bool                   `protobuf:"varint,5,opt,name=quiet,proto3" json:"quiet,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }

@@ -366,10 +366,7 @@ jobs:
       # protocol/protobuf/buf.gen.yaml runs each plugin through go tool; one build compiles the shared stdlib once for both.
       - run: go build google.golang.org/protobuf/cmd/protoc-gen-go connectrpc.com/connect/v2/cmd/protoc-gen-connect-go
 
-      - run: buf generate
-        working-directory: protocol/protobuf
-
-      - run: git diff --exit-code && test -z "$(git status --porcelain protocol/go/gen)"
+      - run: tools/test/proto-generated.sh HEAD
 
   advisories:
     if: github.repository == 'ug3n/Fresence'
